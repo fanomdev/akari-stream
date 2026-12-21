@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
       process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ? '1' : '',
   },
   images: {
+    // Serve posters/backdrops/thumbnails straight from their public CDNs
+    // (AniList, Kitsu, TVDB, etc.). Vercel's /_next/image optimizer was the
+    // top route by request count and every optimized image is billed as
+    // Vercel Fast Data Transfer; bypassing it moves that traffic off Vercel.
+    unoptimized: true,
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       { protocol: 'https', hostname: 's4.anilist.co', pathname: '/file/anilistcdn/**' },
