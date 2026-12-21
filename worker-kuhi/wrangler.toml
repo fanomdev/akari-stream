@@ -15,7 +15,5 @@ main = "index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-[vars]
-# Temporary quick-tunnel origin for local Kuhi. Replace with the permanent
-# Kuhi container origin once deployed, or move back to a secret binding.
-KUHI_ORIGIN = "https://pharmacology-male-engineers-bush.trycloudflare.com"
+# KUHI_ORIGIN is a Worker secret, never a committed [vars] entry:
+#   npx wrangler secret put KUHI_ORIGIN

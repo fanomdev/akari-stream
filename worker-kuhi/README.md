@@ -2,7 +2,7 @@
 
 Stable Cloudflare edge proxy between AKARI (`https://akari-stream.vercel.app`)
 and the Kuhi Python service. Vercel's `KUHI_API_URL` points here
-(`https://akari-kuhi.ayanbasit269.workers.dev`).
+(`https://akari-kuhi.<your-subdomain>.workers.dev`).
 
 It forwards every request (JSON API, `/proxy_m3u8`, `/proxy_segment`, `/health`)
 to `KUHI_ORIGIN`, adding CORS and preserving `Range` / `206` / `Content-Range`
@@ -24,7 +24,7 @@ npx wrangler deploy
 Verify:
 
 ```bash
-curl -sS https://akari-kuhi.ayanbasit269.workers.dev/health
+curl -sS https://akari-kuhi.<your-subdomain>.workers.dev/health
 ```
 
 Should return `{"status":"ok","service":"kuhi",...}`. If it returns
@@ -36,7 +36,7 @@ would overwrite the secret on the next `wrangler deploy`.
 End-to-end checks through the Worker after pointing it at a Kuhi host:
 
 ```bash
-curl -sS "https://akari-kuhi.ayanbasit269.workers.dev/anime/extract/16498?e=1&type=sub" | head -c 300
+curl -sS "https://akari-kuhi.<your-subdomain>.workers.dev/anime/extract/16498?e=1&type=sub" | head -c 300
 # returns JSON with HLS streams; then fetch a rewritten playlist + segment with Range.
 ```
 

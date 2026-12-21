@@ -124,7 +124,7 @@ Anime playback (`/watch/anime/[id]`) needs Kuhi, the Python streaming service in
      ```
      Put HTTPS in front of it (Caddy, nginx, or the host's TLS proxy).
 2. Wait until `curl https://<kuhi-host>/health` returns `{"status":"ok","service":"kuhi",...}`.
-3. Point the `akari-kuhi` Worker at it (`worker-kuhi/` in this repo; deployed at `https://akari-kuhi.ayanbasit269.workers.dev`). `KUHI_ORIGIN` is a Worker secret — an origin only (`https://<kuhi-host>`), no path, query, credentials or trailing slash:
+3. Point the `akari-kuhi` Worker at it (`worker-kuhi/` in this repo; deployed at `https://akari-kuhi.<your-subdomain>.workers.dev`). `KUHI_ORIGIN` is a Worker secret — an origin only (`https://<kuhi-host>`), no path, query, credentials or trailing slash:
    ```bash
    cd worker-kuhi
    npx wrangler secret put KUHI_ORIGIN     # paste https://<kuhi-host>
@@ -133,11 +133,11 @@ Anime playback (`/watch/anime/[id]`) needs Kuhi, the Python streaming service in
    `worker-kuhi/wrangler.toml` deliberately has no `KUHI_ORIGIN` var: a plain var would overwrite the secret on the next `wrangler deploy`. Don't commit the real URL there; keep it in the Worker secret.
 4. Verify the whole chain through the Worker:
    ```bash
-   curl https://akari-kuhi.ayanbasit269.workers.dev/health
-   curl "https://akari-kuhi.ayanbasit269.workers.dev/anime/extract/16498?e=1&type=sub" | head -c 400
+   curl https://akari-kuhi.<your-subdomain>.workers.dev/health
+   curl "https://akari-kuhi.<your-subdomain>.workers.dev/anime/extract/16498?e=1&type=sub" | head -c 400
    # expect JSON with "provider": "anizone" (or another provider) and "type": "hls" streams
    ```
-5. `KUHI_API_URL` on Vercel stays `https://akari-kuhi.ayanbasit269.workers.dev`. Moving Kuhi to another host only means updating `KUHI_ORIGIN` on the Worker — no Vercel redeploy. Alternatively, set `KUHI_API_URL` on Vercel directly to `https://<kuhi-host>` and skip the Worker.
+5. `KUHI_API_URL` on Vercel stays `https://akari-kuhi.<your-subdomain>.workers.dev`. Moving Kuhi to another host only means updating `KUHI_ORIGIN` on the Worker — no Vercel redeploy. Alternatively, set `KUHI_API_URL` on Vercel directly to `https://<kuhi-host>` and skip the Worker.
 6. If Kuhi answers but playback fails, check `GET /api/health` on the site: `features.kuhi.mode` is `remote` in production and `reachable` must be `true`.
 
 Notes:
@@ -157,7 +157,7 @@ Notes:
    | `AKARI_API_URL` | `https://akari-api.<subdomain>.workers.dev` | Origin only, HTTPS, no path. |
    | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` | Optional; public. |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `<anon-key>` | Optional; public. |
-   | `KUHI_API_URL` | `https://akari-kuhi.ayanbasit269.workers.dev` | Origin only. Server-only; used by `/api/anime/streams`, `/api/health` and the watch page. Omit for local dev (defaults to `http://127.0.0.1:9797`). |
+   | `KUHI_API_URL` | `https://akari-kuhi.<your-subdomain>.workers.dev` | Origin only. Server-only; used by `/api/anime/streams`, `/api/health` and the watch page. Omit for local dev (defaults to `http://127.0.0.1:9797`). |
 
 3. Deploy, then verify:
    ```bash
@@ -178,7 +178,7 @@ Notes:
 ## 5. Post-deploy checklist
 
 - [ ] `GET /v1/health` on the Worker shows the feature flags you expect.
-- [ ] `GET https://akari-kuhi.ayanbasit269.workers.dev/health` returns `{"status":"ok","service":"kuhi",...}`.
+- [ ] `GET https://akari-kuhi.<your-subdomain>.workers.dev/health` returns `{"status":"ok","service":"kuhi",...}`.
 - [ ] `GET /api/health` on the site shows `apiBackend: "cloudflare-worker"`, `supabasePublicConfig: true`, and `features.kuhi.reachable: true` with `mode: "remote"`.
 - [ ] `/api/search?q=dune&kind=movie` returns `cm-tt…` titles; `/api/detail?kind=movie&id=ia-sintel` returns playable `archive.org` MP4s.
 - [ ] `/watch/anime/kitsu-7442` episode 1 plays in a browser (video advances, not stuck on "HLS could not be played"); audio is audible and seeking works. The network tab shows `…/proxy_m3u8` playlists 200 and `/proxy_segment` responses 200/206.
