@@ -30,14 +30,32 @@ const DEFAULT_PROVIDER = 'anikoto';
 const FALLBACK_PROVIDERS = ['anizone', 'anikoto', 'reanime'];
 
 /**
- * Stream URLs are always handed to the browser as same-origin `/kuhi/...`
- * paths; next.config rewrites them to the Kuhi worker so the worker origin is
- * never exposed in the page source or the network panel.
+ * Video bytes (HLS playlists, segments, MP4 mirrors) must not stream through
+ * the Vercel frontend. For a remote Kuhi base (the `akari-kuhi` Cloudflare
+ * worker in production) hand the browser absolute URLs on that worker origin
+ * so hls.js/the <video> element fetch directly from Cloudflare. Local
+ * development keeps the same-origin `/kuhi/...` rewrite path.
  */
-function sameOriginProxy(endpoint: 'proxy_m3u8' | 'proxy_segment', url: string, referer?: string): string {
+function publicVideoBase(): string | null {
+  const raw = process.env.KUHI_PUBLIC_URL?.trim() || process.env.KUHI_API_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.username || url.password) return null;
+    if (isLocalKuhiBase(url.origin)) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function proxyUrl(endpoint: 'proxy_m3u8' | 'proxy_segment', url: string, referer?: string): string {
   const params = new URLSearchParams({ url });
   if (referer) params.set('referer', referer);
-  return `/kuhi/${endpoint}?${params.toString()}`;
+  const path = `/${endpoint}?${params.toString()}`;
+  const base = publicVideoBase();
+  return base ? `${base}${path}` : `/kuhi${path}`;
 }
 
 export function kuhiBase(): string {
@@ -193,12 +211,12 @@ export function mapKuhiSources(payload: KuhiExtract, episode: number, title: str
     if (isHls) {
       // Kuhi's proxy injects the required Referer and rewrites every playlist
       // URL back to its own origin, which keeps hls.js working from the browser.
-      sourceUrl = sameOriginProxy('proxy_m3u8', url, stream.referer || undefined);
+      sourceUrl = proxyUrl('proxy_m3u8', url, stream.referer || undefined);
     } else if (stream.referer) {
       // Direct MP4 mirrors (Animegg) reject requests without their Referer,
       // which a <video> element cannot send — stream them through the segment
       // proxy so playback (including Range requests) works in the browser.
-      sourceUrl = sameOriginProxy('proxy_segment', url, stream.referer);
+      sourceUrl = proxyUrl('proxy_segment', url, stream.referer);
     }
     if (seen.has(sourceUrl)) continue;
     seen.add(sourceUrl);

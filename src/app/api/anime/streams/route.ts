@@ -4,7 +4,12 @@ import { anilistIdForAnime, getKuhiStreams } from '@/lib/providers/kuhi';
 import { isValidAnimeId } from '@/lib/utils';
 import type { PlaybackSource } from '@/lib/types';
 
-function embedAnimeSources(anilistId: number, episode: number, type: 'sub' | 'dub'): PlaybackSource[] {
+function embedAnimeSources(
+  anilistId: number,
+  malId: number | null,
+  episode: number,
+  type: 'sub' | 'dub',
+): PlaybackSource[] {
   // These embeds are loaded directly by the browser (iframe) — never routed
   // through Kuhi or the Cloudflare Workers. MegaPlay was already present with
   // the exact same URL, so it is kept once (no duplicate source).
@@ -33,6 +38,18 @@ function embedAnimeSources(anilistId: number, episode: number, type: 'sub' | 'du
       url: `https://megavid.buzz/ani/${anilistId}/${episode}/${type}?color=%23e63946&autoplay=true`,
       official: false,
     },
+    ...(malId
+      ? [
+          {
+            id: `megavid-mal-${malId}-${episode}-${type}`,
+            provider: 'MegaVid',
+            label: `MegaVid MAL (${type})`,
+            kind: 'embed' as const,
+            url: `https://megavid.buzz/mal/${malId}/${episode}/${type}?color=%23e63946&autoplay=true`,
+            official: false,
+          },
+        ]
+      : []),
     {
       id: `vidplus-${anilistId}-${episode}-${type}`,
       provider: 'VidPlus',
@@ -68,7 +85,7 @@ export async function GET(request: Request) {
     if (!anilistId) {
       return NextResponse.json({ error: 'No AniList mapping is available for this title.' }, { status: 404 });
     }
-    const embeds = embedAnimeSources(anilistId, episode, type);
+    const embeds = embedAnimeSources(anilistId, anime.malId ?? null, episode, type);
     let kuhi = { sources: [] as PlaybackSource[], provider: null as string | null, reason: undefined as string | undefined };
     try {
       // Explicit provider (e.g. AniZone, which can take ~40-50s) gets a generous

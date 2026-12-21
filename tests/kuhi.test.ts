@@ -144,7 +144,7 @@ describe('mapKuhiSources', () => {
     ],
   };
 
-  it('keeps only browser-playable streams, proxies HLS through the same-origin Kuhi path and dedupes', () => {
+  it('keeps only browser-playable streams, sends HLS straight to the remote Kuhi (Cloudflare) origin and dedupes', () => {
     vi.stubEnv('KUHI_API_URL', `${REMOTE_KUHI}/`);
     const sources = mapKuhiSources(payload, 1, 'Attack on Titan');
 
@@ -154,13 +154,12 @@ describe('mapKuhiSources', () => {
     ]);
 
     const hls = sources[0];
-    expect(hls.url.startsWith('/kuhi/proxy_m3u8?')).toBe(true);
+    expect(hls.url.startsWith('https://kuhi.example/proxy_m3u8?')).toBe(true);
     const proxied = new URL(hls.url, 'https://akari.devs.surf');
-    expect(proxied.origin).toBe('https://akari.devs.surf');
-    expect(proxied.pathname).toBe('/kuhi/proxy_m3u8');
+    expect(proxied.origin).toBe('https://kuhi.example');
+    expect(proxied.pathname).toBe('/proxy_m3u8');
     expect(proxied.searchParams.get('url')).toBe('https://cdn.example/master.m3u8');
     expect(proxied.searchParams.get('referer')).toBe('https://ref.example/e/1');
-    expect(hls.url).not.toContain('kuhi.example');
     expect(hls.id).toBe('kuhi-AniZone-1-1');
     expect(hls.quality).toBe('Adaptive');
     expect(hls.official).toBe(false);
@@ -171,7 +170,7 @@ describe('mapKuhiSources', () => {
     expect(sources[1].subtitles).toHaveLength(3);
   });
 
-  it('proxies Animegg MP4 mirrors that require a Referer through the same-origin segment proxy', () => {
+  it('proxies Animegg MP4 mirrors that require a Referer through the remote Kuhi segment proxy', () => {
     vi.stubEnv('KUHI_API_URL', `${REMOTE_KUHI}/`);
     const sources = mapKuhiSources(
       {
@@ -188,7 +187,8 @@ describe('mapKuhiSources', () => {
     expect(sources.map((s) => s.label)).toEqual(['Kuhi (Animegg) · Sub', 'Kuhi (Animegg #2) · Sub']);
     expect(sources.every((s) => s.kind === 'mp4')).toBe(true);
     const proxied = new URL(sources[0].url, 'https://akari.devs.surf');
-    expect(proxied.pathname).toBe('/kuhi/proxy_segment');
+    expect(proxied.origin).toBe('https://kuhi.example');
+    expect(proxied.pathname).toBe('/proxy_segment');
     expect(proxied.searchParams.get('url')).toBe('https://www.animegg.org/play/1/video.mp4?for=abc');
     expect(proxied.searchParams.get('referer')).toBe('https://www.animegg.org/');
   });
@@ -281,8 +281,7 @@ describe('getKuhiStreams', () => {
     expect(result.provider).toBe('anineko');
     expect(result.reason).toBeUndefined();
     expect(result.sources).toHaveLength(1);
-    expect(result.sources[0].url).toContain('/kuhi/proxy_m3u8?url=');
-    expect(result.sources[0].url).not.toContain(REMOTE_KUHI);
+    expect(result.sources[0].url).toContain(`${REMOTE_KUHI}/proxy_m3u8?url=`);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const requested = new URL(fetchMock.mock.calls[0][0] as string);
     expect(requested.pathname).toBe('/anime/extract/16498');

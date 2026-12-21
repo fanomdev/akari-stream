@@ -124,6 +124,7 @@ const DETAIL_QUERY = `
   query Detail($id: Int) {
     Media(id: $id, type: ANIME) {
       ...mediaSummary
+      idMal
       endDate { year month day }
       season
       seasonYear
@@ -182,6 +183,7 @@ interface AniListTitle {
 
 interface AniListMedia {
   id: number;
+  idMal?: number | null;
   title: AniListTitle;
   synonyms?: string[];
   description?: string | null;
@@ -618,6 +620,7 @@ export async function getAnimeDetail(id: number): Promise<ContentDetail | null> 
 
   const detail: ContentDetail = {
     ...summary,
+    malId: media.idMal ?? null,
     altTitles: summary.altTitles ?? [],
     trailer,
     officialLinks,

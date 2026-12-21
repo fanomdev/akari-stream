@@ -67,6 +67,8 @@ export interface RelatedItem extends ContentSummary {
 }
 
 export interface ContentDetail extends ContentSummary {
+  /** MyAnimeList id from AniList, when available (used by MAL-based embeds). */
+  malId?: number | null;
   altTitles: string[];
   trailer?: PlaybackSource | null;
   officialLinks: OfficialLink[];

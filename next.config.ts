@@ -30,10 +30,19 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
-    // Kuhi runs on this machine. Rewriting its proxy paths through Next means
-    // the player works from a phone or a Cloudflare tunnel, not just localhost:
-    // the browser only ever talks to the Next origin.
+    // Local development only: forward these proxy paths to a local Kuhi.
+    // In production Kuhi is remote (`akari-kuhi` Cloudflare worker) and the
+    // browser fetches video directly from Cloudflare, so no video bytes pass
+    // through Vercel at all.
     const base = (process.env.KUHI_API_URL?.trim() || 'http://127.0.0.1:9797').replace(/\/+$/, '');
+    let local = true;
+    try {
+      const host = new URL(base).hostname;
+      local = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+    } catch {
+      local = false;
+    }
+    if (!local) return [];
     return [
       { source: '/kuhi/proxy_m3u8', destination: `${base}/proxy_m3u8` },
       { source: '/kuhi/proxy_segment', destination: `${base}/proxy_segment` },
