@@ -196,7 +196,19 @@ export default async function AnimeDetailPage({ params }: PageProps) {
                     Where to watch
                   </a>
                 ) : null}
-                <WatchlistButton item={anime} variant="hero" />
+                <WatchlistButton
+                  item={{
+                    id: anime.id,
+                    kind: anime.kind,
+                    title: anime.title,
+                    poster: anime.poster,
+                    year: anime.year,
+                    score: anime.score,
+                    format: anime.format,
+                    genres: anime.genres,
+                  }}
+                  variant="hero"
+                />
                 <Link href={`/search?q=${encodeURIComponent(anime.title)}`} className="btn btn-ghost">
                   Find similar titles
                 </Link>

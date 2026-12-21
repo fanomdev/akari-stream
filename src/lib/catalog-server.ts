@@ -34,7 +34,7 @@ export async function searchCatalogServer(params: SearchParams): Promise<SearchR
 export async function getAnimeServer(id: string): Promise<ContentDetail | null> {
   if (!workerBackendEnabled()) return getAnime(id);
   try {
-    return await fetchWorkerJson<ContentDetail>('/v1/detail', { kind: 'anime', id });
+    return await fetchWorkerJson<ContentDetail>('/v1/detail', { kind: 'anime', id }, { revalidate: 300 });
   } catch (error) {
     if (error instanceof WorkerBackendError && error.status === 404) return null;
     throw error;
@@ -44,7 +44,7 @@ export async function getAnimeServer(id: string): Promise<ContentDetail | null> 
 export async function getMovieDetailServer(id: string): Promise<ContentDetail | null> {
   if (!workerBackendEnabled()) return getMovieDetail(id);
   try {
-    return await fetchWorkerJson<ContentDetail>('/v1/detail', { kind: 'movie', id });
+    return await fetchWorkerJson<ContentDetail>('/v1/detail', { kind: 'movie', id }, { revalidate: 300 });
   } catch (error) {
     if (error instanceof WorkerBackendError && error.status === 404) return null;
     throw error;

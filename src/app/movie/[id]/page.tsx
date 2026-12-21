@@ -203,7 +203,19 @@ export default async function MovieDetailPage({ params }: PageProps) {
 
               <div className="mt-7 flex flex-wrap items-center gap-2.5">
                 {primaryAction}
-                <WatchlistButton item={movie} variant="hero" />
+                <WatchlistButton
+                  item={{
+                    id: movie.id,
+                    kind: movie.kind,
+                    title: movie.title,
+                    poster: movie.poster,
+                    year: movie.year,
+                    score: movie.score,
+                    format: movie.format,
+                    genres: movie.genres,
+                  }}
+                  variant="hero"
+                />
                 {playableInApp && trailer ? (
                   <a href="#trailer" className="btn btn-ghost">
                     Watch trailer
