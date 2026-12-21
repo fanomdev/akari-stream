@@ -32,7 +32,7 @@ export async function GET(request: Request) {
 
     const { episodes, provider } = await getKuhiEpisodes(anilistId);
     const cacheHeaders = episodes.length
-      ? { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' }
+      ? { 'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800' }
       : { 'Cache-Control': 'no-store' };
     return NextResponse.json({ id, anilistId, provider, episodes }, { headers: cacheHeaders });
   } catch (error) {

@@ -17,7 +17,11 @@ const EXTRACT_TIMEOUT_MS = 32_000;
 const FALLBACK_TIMEOUT_MS = 14_000;
 const MAPPING_TIMEOUT_MS = 6_000;
 // Kuhi's episode-metadata endpoint races every provider (up to 60s server-side).
-const EPISODES_TIMEOUT_MS = 52_000;
+const EPISODES_TIMEOUT_MS = 58_000;
+// Keep successful episode metadata hot inside the server process so a CDN
+// cache miss does not trigger another 40s Kuhi race.
+const EPISODE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const episodeCache = new Map<number, { expires: number; result: KuhiEpisodeResult }>();
 // Explicitly request this provider first; Kuhi's `provider` query only accepts
 // names from provider_race.RANKING (anikoto, anizone, ...), never "vidplay".
 const DEFAULT_PROVIDER = 'anikoto';
@@ -285,6 +289,9 @@ export async function getKuhiEpisodes(
 ): Promise<KuhiEpisodeResult> {
   if (!Number.isInteger(anilistId) || anilistId <= 0) return { episodes: [], provider: null };
 
+  const cached = episodeCache.get(anilistId);
+  if (cached && cached.expires > Date.now() && cached.result.episodes.length) return cached.result;
+
   let response: Response;
   try {
     response = await fetch(`${kuhiBase()}/anime/episodes/${encodeURIComponent(String(anilistId))}`, {
@@ -332,7 +339,11 @@ export async function getKuhiEpisodes(
     }
   }
 
-  return { episodes: bestList, provider: bestName };
+  const result: KuhiEpisodeResult = { episodes: bestList, provider: bestName };
+  if (bestList.length) {
+    episodeCache.set(anilistId, { expires: Date.now() + EPISODE_CACHE_TTL_MS, result });
+  }
+  return result;
 }
 
 interface KuhiAttempt {

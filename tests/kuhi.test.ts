@@ -506,7 +506,9 @@ describe('getKuhiEpisodes', () => {
   it('returns an empty list when Kuhi fails or the id is invalid', async () => {
     vi.stubEnv('KUHI_API_URL', REMOTE_KUHI);
     mockFetch(() => new Response('nope', { status: 503 }));
-    expect(await getKuhiEpisodes(195604)).toEqual({ episodes: [], provider: null });
+    // Use a different id than the cached test above: successful metadata is
+    // intentionally kept hot in-process for repeat requests.
+    expect(await getKuhiEpisodes(9999)).toEqual({ episodes: [], provider: null });
 
     const fetchMock = mockFetch(() => jsonResponse({}));
     fetchMock.mockClear();

@@ -103,6 +103,7 @@ async function fetchKitsuPage(kitsuId: string, offset: number): Promise<{ items:
 export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideProps) {
   const [extra, setExtra] = useState<Episode[]>([]);
   const [kuhiExtra, setKuhiExtra] = useState<Episode[]>([]);
+  const [kuhiLoading, setKuhiLoading] = useState(false);
   const [shownCount, setShownCount] = useState(CHUNK_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
   const [kitsuCount, setKitsuCount] = useState<number | null>(null);
@@ -113,6 +114,7 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
   useEffect(() => {
     setExtra([]);
     setKuhiExtra([]);
+    setKuhiLoading(false);
     setShownCount(CHUNK_SIZE);
     setKitsuCount(null);
     setAnilistTotal(null);
@@ -178,27 +180,65 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
   // using AniList, so it is intentionally not touched here.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`/api/anime/episodes?id=${encodeURIComponent(animeId)}`);
-        if (!res.ok) return;
-        const json = (await res.json()) as {
-          episodes?: Array<{ number?: number | string; title?: string | null; thumbnail?: string | null; airDate?: string | null }>;
-        };
-        const items: Episode[] = [];
-        for (const row of json.episodes ?? []) {
-          const number = Number(row.number);
-          if (!Number.isInteger(number) || number <= 0) continue;
-          const title = typeof row.title === 'string' ? row.title.trim() : '';
-          const thumbnail = typeof row.thumbnail === 'string' && row.thumbnail.trim() ? row.thumbnail.trim() : null;
-          const airDate = typeof row.airDate === 'string' && row.airDate.trim() ? row.airDate.trim() : null;
-          if (!title && !thumbnail && !airDate) continue;
-          items.push({ number, title, thumbnail, airDate, officialUrl: null, provider: null });
-        }
-        if (!cancelled && items.length) setKuhiExtra(items);
-      } catch {
-        // Kuhi metadata is an optional enrichment; keep the existing guide.
+    const storageKey = `akari:kuhi-episodes:${animeId}`;
+    const parseRows = (rows: unknown): Episode[] => {
+      const items: Episode[] = [];
+      if (!Array.isArray(rows)) return items;
+      for (const raw of rows) {
+        const row = raw as { number?: number | string; title?: string | null; thumbnail?: string | null; airDate?: string | null };
+        const number = Number(row?.number);
+        if (!Number.isInteger(number) || number <= 0) continue;
+        const title = typeof row.title === 'string' ? row.title.trim() : '';
+        const thumbnail = typeof row.thumbnail === 'string' && row.thumbnail.trim() ? row.thumbnail.trim() : null;
+        const airDate = typeof row.airDate === 'string' && row.airDate.trim() ? row.airDate.trim() : null;
+        if (!title && !thumbnail && !airDate) continue;
+        items.push({ number, title, thumbnail, airDate, officialUrl: null, provider: null });
       }
+      return items;
+    };
+    // Instant paint from the last successful response for this title.
+    try {
+      const saved = window.sessionStorage.getItem(storageKey);
+      if (saved) {
+        const items = parseRows(JSON.parse(saved));
+        if (items.length) setKuhiExtra(items);
+      }
+    } catch {
+      // sessionStorage is optional.
+    }
+    (async () => {
+      // Kuhi can take 30-50s to race every provider (especially long shows
+      // like One Piece), so retry a cold/unlucky response instead of leaving
+      // generic "Episode N" placeholders on screen.
+      for (let attempt = 0; attempt < 3 && !cancelled; attempt += 1) {
+        try {
+          if (attempt === 0) setKuhiLoading(true);
+          const res = await fetch(`/api/anime/episodes?id=${encodeURIComponent(animeId)}`, {
+            cache: attempt === 0 ? 'default' : 'no-store',
+          });
+          if (res.ok) {
+            const json = (await res.json()) as { episodes?: unknown };
+            const items = parseRows(json.episodes);
+            if (items.length) {
+              if (!cancelled) {
+                setKuhiExtra(items);
+                try {
+                  window.sessionStorage.setItem(storageKey, JSON.stringify(items));
+                } catch {
+                  // ignore quota errors
+                }
+              }
+              break;
+            }
+          }
+        } catch {
+          // Kuhi metadata is an optional enrichment; retry below.
+        }
+        if (attempt < 2 && !cancelled) {
+          await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
+        }
+      }
+      if (!cancelled) setKuhiLoading(false);
     })();
     return () => { cancelled = true; };
   }, [animeId]);
@@ -281,6 +321,7 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
 
       <p className="mb-3 text-xs font-medium text-bone-400" aria-live="polite">
         Showing episodes {visible[0]?.number ?? 1}–{visible[visible.length - 1]?.number ?? visible.length}
+        {kuhiLoading ? ' · Loading episode names & posters…' : ''}
       </p>
 
       <ol className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
