@@ -9,8 +9,21 @@ import { NextResponse, type NextRequest } from 'next/server';
  * bearer for unauthenticated calls) before forwarding to Supabase.
  */
 export const config = {
-  matcher: ['/sb/:path*'],
+  // /sb/* is the Supabase proxy; everything else passes through the edge
+  // middleware only so AI crawlers can be turned away before a Vercel
+  // Function is invoked (each uncached page render is billed as Fast Origin
+  // Transfer). Static assets are excluded to keep the matcher cheap.
+  matcher: [
+    '/sb/:path*',
+    '/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|manifest.webmanifest|og-image|robots.txt|sitemap.xml).*)',
+  ],
 };
+
+/**
+ * Crawlers that walk every catalogue id and force a cold ISR render per URL.
+ * Search-engine crawlers are intentionally NOT listed so indexing still works.
+ */
+const BLOCKED_CRAWLER = /(claudebot|claude-web|anthropic-ai|gptbot|chatgpt-user|oai-searchbot|ccbot|bytespider|amazonbot|applebot-extended|google-extended|perplexitybot|meta-externalagent|facebookbot|cohere-ai|diffbot|imagesiftbot|youbot|pangu)/i;
 
 // Must match PLACEHOLDER_KEY in src/lib/supabase.ts.
 const PLACEHOLDER_KEY = 'akari-public';
@@ -36,6 +49,18 @@ const HOP_BY_HOP = new Set([
 ]);
 
 export async function middleware(request: NextRequest) {
+  const incomingPath = new URL(request.url).pathname;
+  if (!incomingPath.startsWith('/sb')) {
+    const ua = request.headers.get('user-agent') || '';
+    if (BLOCKED_CRAWLER.test(ua)) {
+      return new NextResponse('Crawler access is not allowed on dynamic catalogue routes.', {
+        status: 403,
+        headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'public, max-age=86400' },
+      });
+    }
+    return NextResponse.next();
+  }
+
   const configValue = upstreamConfig();
   if (!configValue) {
     return NextResponse.json({ message: 'Accounts are not configured on this deployment.' }, { status: 503 });
