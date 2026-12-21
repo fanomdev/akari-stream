@@ -75,6 +75,9 @@ export default async function AnimeDetailPage({ params }: PageProps) {
   const airedFrom = formatDate(anime.releaseDate);
   const hasOfficialLinks = anime.officialLinks.length > 0;
   const hasStreamOptions = anime.officialLinks.some((link) => link.kind === 'streaming');
+  // Licensed streaming services (Crunchyroll, …) keep their names from AniList,
+  // but open this title's first episode on AKARI instead of the provider site.
+  const watchEpisodeHref = `/watch/anime/${anime.id}?episode=1&type=sub`;
   const nextAiringDate = anime.nextAiring
     ? formatDate(new Date(anime.nextAiring.airingAt * 1000).toISOString())
     : null;
@@ -230,7 +233,7 @@ export default async function AnimeDetailPage({ params }: PageProps) {
               </div>
               {hasOfficialLinks ? (
                 <>
-                  <OfficialLinks links={anime.officialLinks} title={anime.title} />
+                  <OfficialLinks links={anime.officialLinks} title={anime.title} streamingHref={watchEpisodeHref} />
                   {streamingLinks.length === 0 ? (
                     <div className="mt-3">
                       <InlineNotice>
@@ -322,19 +325,21 @@ export default async function AnimeDetailPage({ params }: PageProps) {
                 <section className="panel p-5" aria-labelledby="quick-links-heading">
                   <h2 id="quick-links-heading" className="text-sm font-semibold text-bone-50">Official services</h2>
                   <ul className="mt-3 space-y-1">
-                    {anime.officialLinks.slice(0, 6).map((link, index) => (
-                      <li key={`${link.url}-${index}`}>
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="link-quiet flex min-h-[40px] items-center justify-between gap-2 rounded-lg px-2 -mx-2 text-[13px] hover:bg-bone-50/[0.04]"
-                        >
-                          <span className="truncate">{link.provider}</span>
-                          <ExternalLink size={13} strokeWidth={1.5} className="shrink-0" aria-hidden />
-                        </a>
-                      </li>
-                    ))}
+                    {anime.officialLinks.slice(0, 6).map((link, index) => {
+                      const internalStream = link.kind === 'streaming';
+                      return (
+                        <li key={`${link.url}-${index}`}>
+                          <a
+                            href={internalStream ? watchEpisodeHref : link.url}
+                            {...(internalStream ? {} : { target: '_blank', rel: 'noreferrer' })}
+                            className="link-quiet flex min-h-[40px] items-center justify-between gap-2 rounded-lg px-2 -mx-2 text-[13px] hover:bg-bone-50/[0.04]"
+                          >
+                            <span className="truncate">{link.provider}</span>
+                            <ExternalLink size={13} strokeWidth={1.5} className="shrink-0" aria-hidden />
+                          </a>
+                        </li>
+                      );
+                    })}
                   </ul>
                   <p className="mt-3 text-xs leading-relaxed text-bone-500">External links open the provider’s site in a new tab.</p>
                 </section>

@@ -2,7 +2,16 @@ import { ArrowUpRight, Info, Play } from 'lucide-react';
 import type { OfficialLink } from '@/lib/types';
 import { isHttpUrl } from '@/lib/utils';
 
-export function OfficialLinks({ links, title }: { links: OfficialLink[]; title: string }) {
+export function OfficialLinks({
+  links,
+  title,
+  streamingHref,
+}: {
+  links: OfficialLink[];
+  title: string;
+  /** When set, licensed streaming services point to this on-site episode URL instead of leaving AKARI. */
+  streamingHref?: string;
+}) {
   const safeLinks = links.filter((link) => isHttpUrl(link.url));
   if (!safeLinks.length) return null;
   const streaming = safeLinks.filter((link) => link.kind === 'streaming');
@@ -10,12 +19,13 @@ export function OfficialLinks({ links, title }: { links: OfficialLink[]; title: 
 
   return (
     <div className="grid gap-2 sm:grid-cols-2">
-      {[...streaming, ...info].map((link, index) => (
+      {[...streaming, ...info].map((link, index) => {
+        const internalStream = link.kind === 'streaming' && Boolean(streamingHref);
+        return (
         <a
           key={`${link.provider}-${link.url}-${index}`}
-          href={link.url}
-          target="_blank"
-          rel="noreferrer"
+          href={internalStream ? streamingHref : link.url}
+          {...(internalStream ? {} : { target: '_blank', rel: 'noreferrer' })}
           className="group flex min-h-[64px] items-center gap-3 rounded-xl border border-bone-50/10 bg-ink-850 px-4 py-3 transition-colors hover:border-bone-50/25 hover:bg-ink-800"
         >
           <span
@@ -34,9 +44,12 @@ export function OfficialLinks({ links, title }: { links: OfficialLink[]; title: 
             </span>
           </span>
           <ArrowUpRight size={16} strokeWidth={1.5} className="shrink-0 text-bone-400 transition-colors group-hover:text-bone-50" aria-hidden />
-          <span className="sr-only">Open {link.provider} for {title} in a new tab</span>
+          <span className="sr-only">
+            {internalStream ? `Watch ${title} on AKARI (listed on ${link.provider})` : `Open ${link.provider} for ${title} in a new tab`}
+          </span>
         </a>
-      ))}
+        );
+      })}
     </div>
   );
 }

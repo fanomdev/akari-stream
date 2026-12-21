@@ -349,15 +349,13 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
                 <ChevronRight size={16} strokeWidth={1.6} className="shrink-0 text-bone-500 transition-colors group-hover:text-bone-100" aria-hidden />
               </Link>
               {episode.officialUrl ? (
-                <a
-                  href={episode.officialUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Official link for episode ${episode.number}`}
+                <Link
+                  href={watchHref}
+                  aria-label={`Watch episode ${episode.number} on AKARI (listed on ${episode.provider || 'official service'})`}
                   className="relative z-10 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-bone-50/[0.1] text-bone-400 transition-colors hover:border-bone-50/30 hover:text-bone-50"
                 >
                   <ArrowUpRight size={15} strokeWidth={1.5} aria-hidden />
-                </a>
+                </Link>
               ) : null}
             </li>
           );

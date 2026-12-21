@@ -89,6 +89,9 @@ export default async function WatchAnimePage({ params, searchParams }: PageProps
 
   const type = first(query.type) === 'dub' ? 'dub' : 'sub';
   const official = anime.officialLinks.filter((link) => link.kind === 'streaming');
+  // Licensed services (Crunchyroll, …) keep their listed names, but every
+  // button links to this episode on AKARI instead of the provider's site.
+  const episodeHref = `/watch/anime/${id}?episode=${episode}&type=${type}`;
 
   return (
     <div className="bg-ink-950">
@@ -132,10 +135,10 @@ export default async function WatchAnimePage({ params, searchParams }: PageProps
               <p className="mt-2 text-sm text-bone-300">AniList also lists these licensed services for {anime.title}.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {official.slice(0, 6).map((link, index) => (
-                  <a key={`${link.url}-${index}`} href={link.url} target="_blank" rel="noreferrer" className="btn btn-secondary !min-h-[38px] !text-xs">
+                  <Link key={`${link.url}-${index}`} href={episodeHref} className="btn btn-secondary !min-h-[38px] !text-xs">
                     {link.provider}
                     <ExternalLink size={13} strokeWidth={1.5} aria-hidden />
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>
