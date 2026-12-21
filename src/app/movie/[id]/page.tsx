@@ -13,7 +13,13 @@ import { getMovieCached } from '@/lib/cached-details';
 import { previewImages, SITE_NAME } from '@/lib/metadata';
 import { formatDate, formatRuntime, isHttpUrl, isValidMovieId, scoreLabel, stripHtml, truncate } from '@/lib/utils';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 600;
+export const dynamicParams = true;
+
+/** No params are prerendered at build time; views generate and cache on demand (ISR). */
+export function generateStaticParams(): { id: string }[] {
+  return [];
+}
 
 interface PageProps {
   params: Promise<{ id: string }>;

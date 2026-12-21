@@ -18,6 +18,12 @@ import { formatDate, formatRuntime, isValidAnimeId, scoreLabel, stripHtml, trunc
 // the rendered route at the CDN edge. Uncached function responses are billed
 // as Fast Origin Transfer; ISR cache hits skip the function entirely.
 export const revalidate = 300;
+export const dynamicParams = true;
+
+/** No params are prerendered at build time; views generate and cache on demand (ISR). */
+export function generateStaticParams(): { id: string }[] {
+  return [];
+}
 
 interface PageProps {
   params: Promise<{ id: string }>;

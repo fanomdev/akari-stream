@@ -256,7 +256,34 @@ export class CatalogError extends Error {
   }
 }
 
+type EdgeCache = { match(request: Request): Promise<Response | undefined>; put(request: Request, response: Response): Promise<void> };
+
+/** Cloudflare Workers expose the Cache API at `caches.default`; Node/Next do not. */
+function edgeCache(): EdgeCache | null {
+  const store = (globalThis as unknown as { caches?: { default?: EdgeCache } }).caches;
+  return store?.default ?? null;
+}
+
+async function anilistCacheKey(body: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `https://akari-cache.internal/anilist/${hex}`;
+}
+
 async function anilistRequest<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  const body = JSON.stringify({ query, variables });
+  const cache = edgeCache();
+  const cacheKey = cache ? new Request(await anilistCacheKey(body)) : null;
+  const cacheTtl = 180;
+
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey).catch(() => undefined);
+    if (hit?.ok) {
+      const cached = (await hit.json().catch(() => null)) as { data?: T } | null;
+      if (cached?.data) return cached.data;
+    }
+  }
+
   let response: Response;
   try {
     response = await fetch(anilistRequestUrl, {
@@ -266,7 +293,7 @@ async function anilistRequest<T>(query: string, variables: Record<string, unknow
         Accept: 'application/json',
         'User-Agent': 'AKARI/1.0 (anime discovery client)',
       },
-      body: JSON.stringify({ query, variables }),
+      body,
       signal: AbortSignal.timeout(10_000),
       cache: 'no-store',
     });
@@ -286,6 +313,12 @@ async function anilistRequest<T>(query: string, variables: Record<string, unknow
   const payload = (await response.json()) as { data?: T; errors?: Array<{ message: string }> };
   if (payload.errors?.length || !payload.data) {
     throw new CatalogError(payload.errors?.[0]?.message || 'AniList returned an empty response.', 502);
+  }
+
+  if (cache && cacheKey) {
+    const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${cacheTtl}` });
+    const storable = new Response(JSON.stringify({ data: payload.data }), { status: 200, headers });
+    await cache.put(cacheKey, storable).catch(() => undefined);
   }
   return payload.data;
 }
