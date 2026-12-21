@@ -3,7 +3,7 @@
 import { AlertTriangle, LoaderCircle, RefreshCw, Settings2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmbedPlayer } from '@/components/player/EmbedPlayer';
 import { Theatre } from '@/components/player/Theatre';
 import type { Episode, PlaybackSource } from '@/lib/types';
@@ -193,6 +193,9 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
   const [baseSources, setBaseSources] = useState<PlaybackSource[]>([]);
   const [extraSources, setExtraSources] = useState<Record<string, PlaybackSource[]>>({});
   const [selected, setSelected] = useState(0);
+  // Once the viewer clicks a source pill, background arrivals (AniZone) must
+  // not yank playback away from their choice.
+  const manualPickRef = useRef(false);
   const [provider, setProvider] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -204,6 +207,7 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
     setError(null);
     setBaseSources([]);
     setExtraSources({});
+    manualPickRef.current = false;
     setSelected(0);
     setProvider(null);
 
@@ -274,11 +278,25 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
     // If the primary response only had embeds, put Kuhi AniZone first so the
     // default player falls back to a direct stream.
     const ordered = hasNative ? [...out, ...labeledExtras] : [...labeledExtras, ...out];
-    // MegaVid is the default source (selected at index 0); every other source
-    // keeps its existing order and stays available in the pill switcher.
+    // Kuhi AniZone is the default source (selected at index 0) once its
+    // background request resolves; MegaVid is the first fallback while
+    // AniZone loads or if it is unavailable. Remaining sources keep order.
+    const isAniZone = (s: PlaybackSource) => s.provider === 'Kuhi' && /anizone/i.test(s.id);
     const isMegaVid = (s: PlaybackSource) => s.provider === 'MegaVid' || s.id.startsWith('megavid-');
-    return [...ordered.filter(isMegaVid), ...ordered.filter((s) => !isMegaVid(s))];
+    return [
+      ...ordered.filter(isAniZone),
+      ...ordered.filter((s) => !isAniZone(s) && isMegaVid(s)),
+      ...ordered.filter((s) => !isAniZone(s) && !isMegaVid(s)),
+    ];
   }, [baseSources, extraSources]);
+
+  // AniZone is fetched in the background (~40s). When it lands, make it the
+  // active source unless the viewer already picked another one manually.
+  useEffect(() => {
+    if (manualPickRef.current) return;
+    const index = sources.findIndex((s) => s.provider === 'Kuhi' && /anizone/i.test(s.id));
+    if (index >= 0) setSelected((current) => (current === index ? current : index));
+  }, [sources]);
 
   const [episodeList, setEpisodeList] = useState<Episode[]>(episodes);
 
@@ -422,7 +440,10 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
                 <button
                   key={source.id}
                   type="button"
-                  onClick={() => setSelected(index)}
+                  onClick={() => {
+                    manualPickRef.current = true;
+                    setSelected(index);
+                  }}
                   aria-current={source.id === active?.id ? 'true' : undefined}
                   className={cn(
                     'rounded-full border px-3 py-1.5 text-xs font-medium transition',
