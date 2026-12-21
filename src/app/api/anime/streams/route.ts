@@ -5,6 +5,9 @@ import { isValidAnimeId } from '@/lib/utils';
 import type { PlaybackSource } from '@/lib/types';
 
 function embedAnimeSources(anilistId: number, episode: number, type: 'sub' | 'dub'): PlaybackSource[] {
+  // These embeds are loaded directly by the browser (iframe) — never routed
+  // through Kuhi or the Cloudflare Workers. MegaPlay was already present with
+  // the exact same URL, so it is kept once (no duplicate source).
   return [
     {
       id: `megaplay-${anilistId}-${episode}-${type}`,
@@ -12,6 +15,22 @@ function embedAnimeSources(anilistId: number, episode: number, type: 'sub' | 'du
       label: `MegaPlay (${type})`,
       kind: 'embed',
       url: `https://megaplay.buzz/stream/ani/${anilistId}/${episode}/${type}`,
+      official: false,
+    },
+    {
+      id: `anixo-${anilistId}-${episode}-${type}`,
+      provider: 'Anixo',
+      label: `Anixo (${type})`,
+      kind: 'embed',
+      url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}/${type}?color=%23e63946`,
+      official: false,
+    },
+    {
+      id: `megavid-${anilistId}-${episode}-${type}`,
+      provider: 'MegaVid',
+      label: `MegaVid (${type})`,
+      kind: 'embed',
+      url: `https://megavid.buzz/ani/${anilistId}/${episode}/${type}?color=%23e63946&autoplay=true`,
       official: false,
     },
     {

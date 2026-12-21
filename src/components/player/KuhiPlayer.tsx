@@ -459,7 +459,7 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
       <EpisodeSwitcher episodes={episodeList} episode={episode} type={type} baseHref={baseHref} />
 
       <p className="mt-5 text-xs leading-relaxed text-bone-500">
-        Sources include Kuhi (VidPlay/Vidstream, Animegg, AniZone) and MegaPlay/VidPlus embeds when available. If one source fails, try another.
+        Sources include Kuhi (VidPlay/Vidstream, Animegg, AniZone) and MegaPlay, Anixo, MegaVid, VidPlus embeds when available. If one source fails, try another.
       </p>
     </div>
   );
