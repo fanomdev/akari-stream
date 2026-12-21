@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   anilistIdForAnime,
+  getKuhiEpisodes,
   getKuhiStreams,
   isKuhiConfigured,
   isLocalKuhiBase,
@@ -456,6 +457,60 @@ describe('getKuhiStreams', () => {
     const fetchMock = mockFetch(() => jsonResponse(hlsPayload('anineko')));
     expect(await getKuhiStreams(0, 1)).toEqual({ sources: [], provider: null });
     expect(await getKuhiStreams(-5, 1)).toEqual({ sources: [], provider: null });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('getKuhiEpisodes', () => {
+  it('picks the most complete provider and merges sub titles, screenshots and air dates', async () => {
+    vi.stubEnv('KUHI_API_URL', REMOTE_KUHI);
+    const fetchMock = mockFetch((url) =>
+      jsonResponse({
+        anilistId: 195604,
+        providers: {
+          anizone: {
+            episodes: {
+              sub: [{ number: 1, title: 'The Battle Begins', image: 'https://serveproxy.com/url?url=https://artworks.thetvdb.com/a.jpg', airDate: '2026-10-03' }],
+              dub: [],
+            },
+          },
+          anikoto: {
+            episodes: {
+              sub: [
+                { number: 1, title: 'The Battle Begins', image: 'https://serveproxy.com/url?url=https://artworks.thetvdb.com/a.jpg', airDate: '2026-10-03' },
+                { number: 2, title: '', image: null, airDate: null },
+              ],
+              dub: [{ number: 1, title: 'The Battle Begins', image: null, airDate: null }],
+            },
+          },
+        },
+      }),
+    );
+
+    const result = await getKuhiEpisodes(195604);
+    expect(result.provider).toBe('anikoto');
+    expect(result.episodes).toEqual([
+      {
+        number: 1,
+        title: 'The Battle Begins',
+        thumbnail: 'https://serveproxy.com/url?url=https://artworks.thetvdb.com/a.jpg',
+        airDate: '2026-10-03',
+      },
+      { number: 2, title: '', thumbnail: null, airDate: null },
+    ]);
+    const requested = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(requested.pathname).toBe('/anime/episodes/195604');
+  });
+
+  it('returns an empty list when Kuhi fails or the id is invalid', async () => {
+    vi.stubEnv('KUHI_API_URL', REMOTE_KUHI);
+    mockFetch(() => new Response('nope', { status: 503 }));
+    expect(await getKuhiEpisodes(195604)).toEqual({ episodes: [], provider: null });
+
+    const fetchMock = mockFetch(() => jsonResponse({}));
+    fetchMock.mockClear();
+    expect(await getKuhiEpisodes(0)).toEqual({ episodes: [], provider: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

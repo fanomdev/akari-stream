@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'archive.org', pathname: '/services/img/**' },
       { protocol: 'https', hostname: 'archive.org', pathname: '/download/**' },
       { protocol: 'https', hostname: 'i.ytimg.com', pathname: '/vi/**' },
+      // Episode screenshots returned by Kuhi's episode metadata (TVDB art,
+      // sometimes wrapped by Kuhi's image proxy).
+      { protocol: 'https', hostname: 'serveproxy.com', pathname: '/**' },
+      { protocol: 'https', hostname: 'artworks.thetvdb.com', pathname: '/**' },
     ],
   },
   async rewrites() {

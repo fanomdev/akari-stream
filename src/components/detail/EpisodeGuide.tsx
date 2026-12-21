@@ -102,6 +102,7 @@ async function fetchKitsuPage(kitsuId: string, offset: number): Promise<{ items:
 
 export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideProps) {
   const [extra, setExtra] = useState<Episode[]>([]);
+  const [kuhiExtra, setKuhiExtra] = useState<Episode[]>([]);
   const [shownCount, setShownCount] = useState(CHUNK_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
   const [kitsuCount, setKitsuCount] = useState<number | null>(null);
@@ -111,6 +112,7 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
 
   useEffect(() => {
     setExtra([]);
+    setKuhiExtra([]);
     setShownCount(CHUNK_SIZE);
     setKitsuCount(null);
     setAnilistTotal(null);
@@ -171,17 +173,75 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
     return () => { cancelled = true; };
   }, [animeId, kitsuId]);
 
+  // Kuhi episode metadata (episode titles + screenshots) for this detail-page
+  // guide only. The watch page's "Episode guide · AniList" switcher keeps
+  // using AniList, so it is intentionally not touched here.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/anime/episodes?id=${encodeURIComponent(animeId)}`);
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          episodes?: Array<{ number?: number | string; title?: string | null; thumbnail?: string | null; airDate?: string | null }>;
+        };
+        const items: Episode[] = [];
+        for (const row of json.episodes ?? []) {
+          const number = Number(row.number);
+          if (!Number.isInteger(number) || number <= 0) continue;
+          const title = typeof row.title === 'string' ? row.title.trim() : '';
+          const thumbnail = typeof row.thumbnail === 'string' && row.thumbnail.trim() ? row.thumbnail.trim() : null;
+          const airDate = typeof row.airDate === 'string' && row.airDate.trim() ? row.airDate.trim() : null;
+          if (!title && !thumbnail && !airDate) continue;
+          items.push({ number, title, thumbnail, airDate, officialUrl: null, provider: null });
+        }
+        if (!cancelled && items.length) setKuhiExtra(items);
+      } catch {
+        // Kuhi metadata is an optional enrichment; keep the existing guide.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [animeId]);
+
   const fullItems = useMemo(() => {
-    // Merge server episodes + Kitsu enrichment, then expand using AniList total (metadata source).
+    // Merge server episodes + Kitsu enrichment + Kuhi metadata, then expand
+    // using AniList total (metadata source). Real titles/artwork always win
+    // over generic "Episode N" placeholders; Kuhi's titles/screenshots take
+    // priority for the detail-page guide.
+    const isGenericTitle = (title: string | undefined, number: number) =>
+      !title || new RegExp(`^Episode\\s*${number}$`, 'i').test(title.trim());
     const byNumber = new Map<number, Episode>();
-    for (const ep of episodes) byNumber.set(ep.number, ep);
-    for (const ep of extra) if (!byNumber.has(ep.number)) byNumber.set(ep.number, ep);
+    const merge = (incoming: Episode, prefer = false) => {
+      const prev = byNumber.get(incoming.number);
+      if (!prev) {
+        byNumber.set(incoming.number, incoming);
+        return;
+      }
+      const incomingReal = !isGenericTitle(incoming.title, incoming.number);
+      const prevReal = !isGenericTitle(prev.title, incoming.number);
+      const title = incomingReal ? (prefer || !prevReal ? incoming.title : prev.title) : (prevReal ? prev.title : incoming.title || prev.title);
+      const thumbnail = (prefer ? incoming.thumbnail || prev.thumbnail : prev.thumbnail || incoming.thumbnail) || null;
+      const airDate = (prefer ? incoming.airDate || prev.airDate : prev.airDate || incoming.airDate) || null;
+      byNumber.set(incoming.number, {
+        number: incoming.number,
+        title: title || `Episode ${incoming.number}`,
+        thumbnail,
+        airDate,
+        officialUrl: prev.officialUrl ?? incoming.officialUrl ?? null,
+        provider: prev.provider ?? incoming.provider ?? null,
+      });
+    };
+    for (const ep of extra) merge(ep);
+    for (const ep of episodes) merge(ep);
+    for (const ep of kuhiExtra) merge(ep, true);
+
     const maxKnown = Math.max(
       anilistTotal ?? 0,
       totalEpisodes ?? 0,
       kitsuCount ?? 0,
       episodes.reduce((m, e) => Math.max(m, e.number), 0),
       extra.reduce((m, e) => Math.max(m, e.number), 0),
+      kuhiExtra.reduce((m, e) => Math.max(m, e.number), 0),
       0,
     );
     const out: Episode[] = [];
@@ -192,7 +252,7 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
       return out;
     }
     return Array.from(byNumber.values()).sort((a, b) => a.number - b.number);
-  }, [episodes, extra, kitsuCount, totalEpisodes, anilistTotal]);
+  }, [episodes, extra, kuhiExtra, kitsuCount, totalEpisodes, anilistTotal]);
 
   if (!fullItems.length) return null;
 

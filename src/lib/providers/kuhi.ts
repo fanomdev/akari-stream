@@ -16,6 +16,8 @@ const DEFAULT_KUHI_BASE = 'http://127.0.0.1:9797';
 const EXTRACT_TIMEOUT_MS = 32_000;
 const FALLBACK_TIMEOUT_MS = 14_000;
 const MAPPING_TIMEOUT_MS = 6_000;
+// Kuhi's episode-metadata endpoint races every provider (up to 60s server-side).
+const EPISODES_TIMEOUT_MS = 52_000;
 // Explicitly request this provider first; Kuhi's `provider` query only accepts
 // names from provider_race.RANKING (anikoto, anizone, ...), never "vidplay".
 const DEFAULT_PROVIDER = 'anikoto';
@@ -223,6 +225,114 @@ export interface KuhiStreamResult {
   provider: string | null;
   /** Human-readable reason when no playable source was returned. */
   reason?: string | null;
+}
+
+/** Episode title/artwork metadata from Kuhi's `/anime/episodes/{id}` endpoint. */
+export interface KuhiEpisodeMeta {
+  number: number;
+  title: string;
+  thumbnail: string | null;
+  airDate: string | null;
+}
+
+export interface KuhiEpisodeResult {
+  episodes: KuhiEpisodeMeta[];
+  provider: string | null;
+}
+
+interface KuhiEpisodeEntry {
+  number?: number | string | null;
+  title?: string | null;
+  image?: string | null;
+  airDate?: string | null;
+}
+
+interface KuhiEpisodeProvider {
+  episodes?: { sub?: KuhiEpisodeEntry[]; dub?: KuhiEpisodeEntry[] } | KuhiEpisodeEntry[] | null;
+}
+
+interface KuhiEpisodesPayload {
+  providers?: Record<string, KuhiEpisodeProvider> | null;
+}
+
+function episodeLists(data: KuhiEpisodeProvider): { sub: KuhiEpisodeEntry[]; dub: KuhiEpisodeEntry[] } {
+  const eps = data.episodes;
+  if (Array.isArray(eps)) return { sub: eps, dub: [] };
+  if (!eps || typeof eps !== 'object') return { sub: [], dub: [] };
+  return {
+    sub: Array.isArray(eps.sub) ? eps.sub : [],
+    dub: Array.isArray(eps.dub) ? eps.dub : [],
+  };
+}
+
+function normalizeKuhiEpisode(entry: KuhiEpisodeEntry): KuhiEpisodeMeta | null {
+  const number = typeof entry.number === 'number' ? entry.number : Number(entry.number);
+  if (!Number.isInteger(number) || number <= 0) return null;
+  const title = typeof entry.title === 'string' ? entry.title.trim() : '';
+  const image = typeof entry.image === 'string' && isHttpUrl(entry.image) ? entry.image : null;
+  const airDate = typeof entry.airDate === 'string' && entry.airDate.trim() ? entry.airDate.trim() : null;
+  return { number, title, thumbnail: image, airDate };
+}
+
+/**
+ * Ask Kuhi for the episode guide metadata (titles, screenshots, air dates).
+ * Used only by the anime detail page's Episode guide; the watch page's episode
+ * switcher keeps using AniList.
+ */
+export async function getKuhiEpisodes(
+  anilistId: number,
+  options: { timeoutMs?: number } = {},
+): Promise<KuhiEpisodeResult> {
+  if (!Number.isInteger(anilistId) || anilistId <= 0) return { episodes: [], provider: null };
+
+  let response: Response;
+  try {
+    response = await fetch(`${kuhiBase()}/anime/episodes/${encodeURIComponent(String(anilistId))}`, {
+      headers: { Accept: 'application/json', 'User-Agent': 'AKARI-web/1.0' },
+      signal: AbortSignal.timeout(options.timeoutMs ?? EPISODES_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+  } catch {
+    return { episodes: [], provider: null };
+  }
+  if (!response.ok) return { episodes: [], provider: null };
+
+  let payload: KuhiEpisodesPayload;
+  try {
+    payload = (await response.json()) as KuhiEpisodesPayload;
+  } catch {
+    return { episodes: [], provider: null };
+  }
+
+  // Kuhi returns every provider it raced. Pick the most complete one (most
+  // subtitled episodes, then dubbed, then entries that carry artwork).
+  let bestName: string | null = null;
+  let bestList: KuhiEpisodeMeta[] = [];
+  let bestScore: [number, number, number] = [-1, -1, -1];
+  for (const [name, data] of Object.entries(payload.providers ?? {})) {
+    if (!data || typeof data !== 'object') continue;
+    const lists = episodeLists(data);
+    const sub = lists.sub.map(normalizeKuhiEpisode).filter((ep): ep is KuhiEpisodeMeta => Boolean(ep));
+    const dub = lists.dub.map(normalizeKuhiEpisode).filter((ep): ep is KuhiEpisodeMeta => Boolean(ep));
+    if (sub.length === 0 && dub.length === 0) continue;
+    // Merge sub first, then dub only for numbers sub did not cover.
+    const byNumber = new Map<number, KuhiEpisodeMeta>();
+    for (const ep of sub) byNumber.set(ep.number, ep);
+    for (const ep of dub) if (!byNumber.has(ep.number)) byNumber.set(ep.number, ep);
+    const withArt = Array.from(byNumber.values()).filter((ep) => ep.thumbnail).length;
+    const score: [number, number, number] = [sub.length, dub.length, withArt];
+    if (
+      score[0] > bestScore[0] ||
+      (score[0] === bestScore[0] && score[1] > bestScore[1]) ||
+      (score[0] === bestScore[0] && score[1] === bestScore[1] && score[2] > bestScore[2])
+    ) {
+      bestScore = score;
+      bestName = name;
+      bestList = Array.from(byNumber.values()).sort((a, b) => a.number - b.number);
+    }
+  }
+
+  return { episodes: bestList, provider: bestName };
 }
 
 interface KuhiAttempt {
