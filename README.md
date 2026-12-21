@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/art.jpg" alt="Moonlit pagoda over Mount Fuji with cherry blossoms — AKARI" width="100%">
+  <img src="docs/art.jpg" alt="AKARI homepage — tonight's feature, trending anime and the navigation bar" width="100%">
 </p>
 
 <h1 align="center">AKARI 灯り</h1>
