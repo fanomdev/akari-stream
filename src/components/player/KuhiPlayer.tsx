@@ -273,7 +273,11 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
     const hasNative = out.some((s) => s.kind === 'mp4' || s.kind === 'hls');
     // If the primary response only had embeds, put Kuhi AniZone first so the
     // default player falls back to a direct stream.
-    return hasNative ? [...out, ...labeledExtras] : [...labeledExtras, ...out];
+    const ordered = hasNative ? [...out, ...labeledExtras] : [...labeledExtras, ...out];
+    // MegaVid is the default source (selected at index 0); every other source
+    // keeps its existing order and stays available in the pill switcher.
+    const isMegaVid = (s: PlaybackSource) => s.provider === 'MegaVid' || s.id.startsWith('megavid-');
+    return [...ordered.filter(isMegaVid), ...ordered.filter((s) => !isMegaVid(s))];
   }, [baseSources, extraSources]);
 
   const [episodeList, setEpisodeList] = useState<Episode[]>(episodes);
