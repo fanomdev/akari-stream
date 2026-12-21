@@ -1,0 +1,21 @@
+# akari-kuhi — Cloudflare Worker proxy in front of Kuhi.
+#
+# KUHI_ORIGIN must be the stable public HTTPS origin of the Kuhi container
+# (Render/Railway/Fly/VPS). Set it as a Worker *secret* rather than committing
+# the URL here:
+#   cd worker-kuhi
+#   npx wrangler secret put KUHI_ORIGIN     # paste https://<kuhi-host>
+#   npx wrangler deploy
+#
+# No [vars] block on purpose: a plain var named KUHI_ORIGIN would overwrite
+# the secret on the next `wrangler deploy` and shadow it.
+
+name = "akari-kuhi"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# Temporary quick-tunnel origin for local Kuhi. Replace with the permanent
+# Kuhi container origin once deployed, or move back to a secret binding.
+KUHI_ORIGIN = "https://pharmacology-male-engineers-bush.trycloudflare.com"

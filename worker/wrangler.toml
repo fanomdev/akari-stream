@@ -1,0 +1,43 @@
+# AKARI edge API — Cloudflare Worker
+#
+# Deploy:    npm run worker:deploy
+# Local dev: npm run worker:dev   (http://localhost:8787)
+#
+# No provider secrets are needed: AniList, Kitsu, Cinemeta and the
+# Internet Archive are all public, keyless APIs.
+
+name = "akari-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+# Browser origins allowed to call the Worker cross-origin, comma-separated.
+# Same-origin requests are always allowed. Add your production site origin here.
+CORS_ORIGINS = "*"
+# Set to "false" only while debugging; production should keep edge caching on.
+EDGE_CACHE = "true"
+# Fallback limiter budget (used when RATE_LIMITER is unavailable). Keep in sync
+# with the binding below.
+RATE_LIMIT_PER_MINUTE = "120"
+# AniList blocks Cloudflare Workers egress IPs (HTTP 403), so the Worker sends
+# its AniList GraphQL requests through the site's server-side relay route.
+ANILIST_RELAY_URL = "https://akari-stream.vercel.app/api/anilist"
+
+# Distributed per-IP rate limiting binding. The free plan supports this.
+[[unsafe.bindings]]
+name = "RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+# Optional R2 cache for converted WebVTT subtitles. Create the bucket first:
+#   npx wrangler r2 bucket create akari-subtitle-cache
+# then uncomment these lines and redeploy. Add an R2 lifecycle rule (7 days)
+# on the bucket if you want automatic cleanup of abandoned objects.
+# [[r2_buckets]]
+# binding = "SUBTITLE_CACHE"
+# bucket_name = "akari-subtitle-cache"

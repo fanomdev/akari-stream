@@ -1,0 +1,55 @@
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  poweredByHeader: false,
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    remotePatterns: [
+      { protocol: 'https', hostname: 's4.anilist.co', pathname: '/file/anilistcdn/**' },
+      { protocol: 'https', hostname: 'media.kitsu.app', pathname: '/**' },
+      { protocol: 'https', hostname: 'media.kitsu.io', pathname: '/**' },
+      { protocol: 'https', hostname: 'img1.ak.crunchyroll.com' },
+      { protocol: 'https', hostname: 'images.justwatch.com', pathname: '/**' },
+      { protocol: 'https', hostname: 'live.metahub.space', pathname: '/**' },
+      { protocol: 'https', hostname: 'images.metahub.space', pathname: '/**' },
+      { protocol: 'https', hostname: 'episodes.metahub.space', pathname: '/**' },
+      { protocol: 'https', hostname: 'archive.org', pathname: '/services/img/**' },
+      { protocol: 'https', hostname: 'archive.org', pathname: '/download/**' },
+      { protocol: 'https', hostname: 'i.ytimg.com', pathname: '/vi/**' },
+    ],
+  },
+  async rewrites() {
+    // Kuhi runs on this machine. Rewriting its proxy paths through Next means
+    // the player works from a phone or a Cloudflare tunnel, not just localhost:
+    // the browser only ever talks to the Next origin.
+    const base = (process.env.KUHI_API_URL?.trim() || 'http://127.0.0.1:9797').replace(/\/+$/, '');
+    return [
+      { source: '/kuhi/proxy_m3u8', destination: `${base}/proxy_m3u8` },
+      { source: '/kuhi/proxy_segment', destination: `${base}/proxy_segment` },
+      { source: '/proxy_m3u8', destination: `${base}/proxy_m3u8` },
+      { source: '/proxy_segment', destination: `${base}/proxy_segment` },
+    ];
+  },
+  async headers() {
+    return [
+      {
+        source: '/og-image-v2.jpg',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
+      },
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

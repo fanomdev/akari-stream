@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": [
+    "worker/src/**/*.ts",
+    "src/lib/catalog.ts",
+    "src/lib/types.ts",
+    "src/lib/utils.ts",
+    "src/lib/subtitles.ts",
+    "src/lib/providers/**/*.ts",
+    "src/content/open-films.ts"
+  ]
+}
