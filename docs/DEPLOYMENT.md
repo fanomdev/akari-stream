@@ -147,7 +147,42 @@ Notes:
 
 ---
 
-## 4. Vercel — Next.js web tier
+## 4. Cloudflare Workers — Next.js web tier (primary)
+
+AKARI is deployed to Cloudflare with [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare) as the Worker `akari` (`https://akari.fanomdev.workers.dev`). The Worker serves the HTML/RSC/API responses and all `/_next/static/*` assets; ISR pages and the Next data cache live in the Workers KV namespace `NEXT_INC_CACHE_KV` (configured in `open-next.config.ts` + `wrangler.jsonc`).
+
+1. Authenticate wrangler (`npx wrangler login`) and create the cache namespace once:
+   ```bash
+   npx wrangler kv namespace create akari-opennext-cache
+   # put the returned id into wrangler.jsonc -> kv_namespaces[0].id
+   ```
+2. Put the server-only values in `.env.production.local` (gitignored; read at build time):
+   ```bash
+   NEXT_PUBLIC_SITE_URL=https://akari.devs.surf
+   AKARI_API_URL=https://akari-api.fanomdev.workers.dev
+   KUHI_API_URL=https://akari-kuhi.fanomdev.workers.dev
+   NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
+   ```
+   `AKARI_API_URL`, `KUHI_API_URL` and `NEXT_PUBLIC_SITE_URL` are also declared in `wrangler.jsonc` `vars`.
+3. Push the two Supabase values as Worker secrets (runtime middleware `/sb/*` proxy and auth routes read them from the Worker env):
+   ```bash
+   npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
+   npx wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY
+   ```
+4. Build, deploy and verify:
+   ```bash
+   npm run cf:build && npm run cf:deploy        # or: npm run cf:preview for local workerd
+   curl https://akari.fanomdev.workers.dev/api/health
+   curl https://akari.fanomdev.workers.dev/sb/auth/v1/health
+   ```
+5. Add the site origin (`https://akari.devs.surf`, plus `https://akari.fanomdev.workers.dev` while testing) to Supabase **Authentication → URL Configuration → Redirect URLs** (`/auth/callback`, `/reset-password`).
+6. Custom domain: `devs.surf` DNS is at Spaceship. To serve `akari.devs.surf` from this Worker, move the zone's nameservers to Cloudflare (free), then add `akari.devs.surf` as a Custom Domain on the `akari` Worker and recreate any other DNS records in Cloudflare. A plain CNAME to `*.workers.dev` does not work for Workers custom hostnames.
+7. Changing a `NEXT_PUBLIC_*` value requires `npm run cf:build && npm run cf:deploy` (inlined at build time) and re-running `wrangler secret put` for the runtime copy.
+
+---
+
+## 4b. Vercel — alternative Next.js web tier
 
 1. Import the repository into Vercel. If the repository root is a parent of `akari/`, set **Root Directory** to `akari`. Framework preset: Next.js. Node.js 22.x.
 2. Add environment variables (Production, Preview and Development as appropriate):
