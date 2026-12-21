@@ -14,7 +14,10 @@ import { getAnimeCached } from '@/lib/cached-details';
 import { previewImages, SITE_NAME } from '@/lib/metadata';
 import { formatDate, formatRuntime, isValidAnimeId, scoreLabel, stripHtml, truncate } from '@/lib/utils';
 
-export const dynamic = 'force-dynamic';
+// Detail pages depend only on catalogue data (no cookies/headers), so cache
+// the rendered route at the CDN edge. Uncached function responses are billed
+// as Fast Origin Transfer; ISR cache hits skip the function entirely.
+export const revalidate = 300;
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -253,10 +256,20 @@ export default async function AnimeDetailPage({ params }: PageProps) {
               <section className="mt-12" aria-labelledby="episodes-heading">
                 <div id="episodes-heading">
                   <EpisodeGuide
-                    episodes={anime.episodeList}
+                    // Only the first page is needed for the initial render; the
+                    // client enriches the rest from Kitsu/Kuhi. Serialising all
+                    // 1,000+ episodes into the RSC payload bloated the response
+                    // (and Fast Origin Transfer) by hundreds of KB.
+                    episodes={anime.episodeList.slice(0, 24)}
                     animeId={anime.id}
                     title={anime.title}
-                    totalEpisodes={anime.totalEpisodes}
+                    totalEpisodes={
+                      Math.max(
+                        anime.totalEpisodes ?? 0,
+                        anime.availableEpisodeCount ?? 0,
+                        anime.episodeList.length,
+                      ) || null
+                    }
                   />
                 </div>
                 <div className="mt-4">
