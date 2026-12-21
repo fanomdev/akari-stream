@@ -263,8 +263,7 @@ export function AuthPanel({ configured, initialMode, nextPath }: AuthPanelProps)
           <div className="p-6 sm:p-8">
             <InlineNotice tone="warning">
               <span className="font-semibold text-bone-50">Accounts are not connected on this deployment.</span> Add{' '}
-              <code className="rounded bg-ink-950 px-1.5 py-0.5 text-[12px] text-bone-200">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
-              <code className="rounded bg-ink-950 px-1.5 py-0.5 text-[12px] text-bone-200">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, run the SQL
+              the server Supabase environment variables, run the SQL
               migrations in <code className="rounded bg-ink-950 px-1.5 py-0.5 text-[12px] text-bone-200">supabase/migrations</code>, then reload.
               Until then AKARI runs in guest mode and keeps your library in this browser.
             </InlineNotice>

@@ -191,7 +191,7 @@ async function fetchKitsuEpisodePage(kitsuId: string, offset: number): Promise<{
 
 export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, episodes, totalEpisodes, episode, type, baseHref }: KuhiPlayerProps) {
   const [baseSources, setBaseSources] = useState<PlaybackSource[]>([]);
-  const [extraSources, setExtraSources] = useState<PlaybackSource[]>([]);
+  const [extraSources, setExtraSources] = useState<Record<string, PlaybackSource[]>>({});
   const [selected, setSelected] = useState(0);
   const [provider, setProvider] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -203,7 +203,7 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
     setLoading(true);
     setError(null);
     setBaseSources([]);
-    setExtraSources([]);
+    setExtraSources({});
     setSelected(0);
     setProvider(null);
 
@@ -225,26 +225,28 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
         if (!controller.signal.aborted) setLoading(false);
       });
 
-    // Secondary (slow, ~40s): restore Kuhi AniZone as a selectable server
-    // without blocking playback. Appended so the default selection (index 0)
-    // is unaffected.
-    const extraQuery = new URLSearchParams({ id: animeId, episode: String(episode), type, provider: 'anizone' });
-    fetch(`/api/anime/streams?${extraQuery.toString()}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return (await response.json()) as StreamPayload;
-      })
-      .then((payload) => {
-        // Only accept extras when AniZone itself answered; Kuhi falls back to
-        // other providers if AniZone fails, and those would just duplicate the
-        // primary server list.
-        if ((payload?.provider ?? '').toLowerCase() !== 'anizone') return;
-        const kuhiOnly = (payload?.sources ?? []).filter((s) => s?.provider === 'Kuhi' && Boolean(s.url));
-        if (kuhiOnly.length) setExtraSources(kuhiOnly);
-      })
-      .catch(() => {
-        // AniZone is an optional extra server; ignore failures/timeouts.
-      });
+    // Secondary providers load in the background without blocking playback:
+    // Animegg (fast 360p–1080p MP4 mirrors) and AniZone (~40s). Added after
+    // the primary sources so the default selection (index 0) is unaffected.
+    for (const extraProvider of ['animegg', 'anizone'] as const) {
+      const extraQuery = new URLSearchParams({ id: animeId, episode: String(episode), type, provider: extraProvider });
+      fetch(`/api/anime/streams?${extraQuery.toString()}`, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) return null;
+          return (await response.json()) as StreamPayload;
+        })
+        .then((payload) => {
+          // Only accept extras when the requested provider itself answered;
+          // Kuhi falls back to other providers on failure, and those would
+          // just duplicate sources already on screen.
+          if ((payload?.provider ?? '').toLowerCase() !== extraProvider) return;
+          const kuhiOnly = (payload?.sources ?? []).filter((s) => s?.provider === 'Kuhi' && Boolean(s.url));
+          if (kuhiOnly.length) setExtraSources((prev) => ({ ...prev, [extraProvider]: kuhiOnly }));
+        })
+        .catch(() => {
+          // Extra servers are optional; ignore failures/timeouts.
+        });
+    }
 
     return () => controller.abort();
   }, [animeId, episode, type, attempt]);
@@ -257,7 +259,8 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
       seen.add(s.url);
       out.push(s);
     }
-    const extras = extraSources.filter((s) => s?.url && !seen.has(s.url));
+    const orderedExtras = ['animegg', 'anizone'].flatMap((name) => extraSources[name] ?? []);
+    const extras = orderedExtras.filter((s) => s?.url && !seen.has(s.url));
     if (extras.length === 0) return out;
     const labels = new Map<string, number>();
     for (const s of out) labels.set(s.label || s.provider, 1);
@@ -456,7 +459,7 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
       <EpisodeSwitcher episodes={episodeList} episode={episode} type={type} baseHref={baseHref} />
 
       <p className="mt-5 text-xs leading-relaxed text-bone-500">
-        Sources include MegaPlay/VidPlus embeds and Kuhi when available. If one source fails, try another.
+        Sources include Kuhi (VidPlay/Vidstream, Animegg, AniZone) and MegaPlay/VidPlus embeds when available. If one source fails, try another.
       </p>
     </div>
   );

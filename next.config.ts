@@ -3,6 +3,12 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Expose only a boolean to the browser — never the Supabase URL or key.
+  // The client talks to same-origin /sb/* which src/middleware.ts proxies.
+  env: {
+    SUPABASE_ENABLED:
+      process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ? '1' : '',
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [

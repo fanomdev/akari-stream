@@ -23,15 +23,6 @@ async function probe(url: string, timeoutMs = 3000): Promise<Probe> {
   }
 }
 
-function hostOf(base: string | null): string | null {
-  if (!base) return null;
-  try {
-    return new URL(base).host;
-  } catch {
-    return null;
-  }
-}
-
 export async function GET() {
   const workerBackend = workerBackendEnabled();
   let workerBase: string | null = null;
@@ -48,7 +39,8 @@ export async function GET() {
     const kuhiProbe = await probe(`${base}/health`);
     kuhi = {
       configured,
-      base: hostOf(base),
+      // Never expose the upstream host: the browser only sees same-origin paths.
+      base: null,
       mode: configured ? (isLocalKuhiBase(base) ? 'local' : 'remote') : 'default-local',
       ...kuhiProbe,
     };
@@ -72,7 +64,7 @@ export async function GET() {
       timestamp: new Date().toISOString(),
       features: {
         apiBackend: workerBackend ? 'cloudflare-worker' : 'next-local',
-        apiBase: hostOf(workerBase),
+        apiBase: null,
         apiReachable: workerProbe ? workerProbe.reachable : null,
         movieMetadata: 'Cinemeta',
         supabasePublicConfig: Boolean(
