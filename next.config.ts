@@ -1,8 +1,18 @@
 import type { NextConfig } from 'next';
 
+// Hashed JS/CSS/font chunks are the bulk of Vercel Fast Data Transfer on every
+// cold page view. Production builds are uploaded to the akari-kuhi Cloudflare
+// Worker as static assets, so browsers fetch them from Cloudflare (unmetered)
+// and Vercel only serves HTML/RSC/API responses. Local dev keeps same-origin
+// asset URLs. Override with NEXT_ASSET_PREFIX if the Worker origin changes.
+const STATIC_ASSET_PREFIX =
+  process.env.NEXT_ASSET_PREFIX?.trim().replace(/\/+$/, '') ||
+  (process.env.VERCEL_ENV === 'production' ? 'https://akari-kuhi.fanomdev.workers.dev' : '');
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(STATIC_ASSET_PREFIX ? { assetPrefix: STATIC_ASSET_PREFIX } : {}),
   // Expose only a boolean to the browser — never the Supabase URL or key.
   // The client talks to same-origin /sb/* which src/middleware.ts proxies.
   env: {
