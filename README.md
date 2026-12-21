@@ -1,4 +1,12 @@
-# AKARI 灯り
+<p align="center">
+  <img src="docs/logo.png" alt="AKARI — white A mark with star and AKARI wordmark on black" width="240">
+</p>
+
+<h1 align="center">AKARI 灯り</h1>
+
+<p align="center">
+  <img src="docs/art.jpg" alt="Moonlit pagoda over Mount Fuji with cherry blossoms — AKARI" width="100%">
+</p>
 
 A late-night cinema for anime discovery and open-license film. AKARI is a production-minded catalog and streaming web app: browse and search anime and films, read rich detail pages, watch verified Creative Commons films in a real player, and keep a watchlist and viewing progress — as a guest or with an account.
 
