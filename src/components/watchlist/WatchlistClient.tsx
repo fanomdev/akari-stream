@@ -12,7 +12,7 @@ import {
   Trash2,
   Tv,
 } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, InlineNotice } from '@/components/content/States';
 import { PosterCard } from '@/components/content/PosterCard';

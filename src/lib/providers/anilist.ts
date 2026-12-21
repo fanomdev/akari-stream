@@ -274,7 +274,9 @@ async function anilistRequest<T>(query: string, variables: Record<string, unknow
   const body = JSON.stringify({ query, variables });
   const cache = edgeCache();
   const cacheKey = cache ? new Request(await anilistCacheKey(body)) : null;
-  const cacheTtl = 180;
+  // Long edge-cache window: every miss relays through the Vercel function,
+  // which is billed as Fast Origin Transfer. AniList metadata is slow-moving.
+  const cacheTtl = 1800;
 
   if (cache && cacheKey) {
     const hit = await cache.match(cacheKey).catch(() => undefined);

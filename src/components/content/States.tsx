@@ -1,5 +1,5 @@
 import { CircleAlert, SearchX } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 

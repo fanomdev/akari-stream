@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { SafeImage } from '@/components/content/SafeImage';
 import { WatchlistButton } from '@/components/content/WatchlistButton';
 import type { ContentSummary } from '@/lib/types';

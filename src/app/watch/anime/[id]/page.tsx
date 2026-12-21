@@ -1,6 +1,6 @@
 import { ArrowLeft, ExternalLink, Info } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { notFound } from 'next/navigation';
 import { EmptyState } from '@/components/content/States';
 import { KuhiPlayer } from '@/components/player/KuhiPlayer';

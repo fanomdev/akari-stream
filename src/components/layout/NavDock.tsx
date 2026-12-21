@@ -1,7 +1,7 @@
 'use client';
 
 import { Bookmark, Clapperboard, Film, Home, LogIn, Search, Tv, UserRound } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { SearchCommand } from '@/components/search/SearchCommand';

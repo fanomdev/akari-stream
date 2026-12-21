@@ -1,7 +1,7 @@
 'use client';
 
 import { Bookmark, Check } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '@/components/providers/LibraryProvider';
 import type { ContentSummary } from '@/lib/types';

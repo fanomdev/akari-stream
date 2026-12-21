@@ -1,6 +1,6 @@
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { notFound } from 'next/navigation';
 import { EmbedPlayer } from '@/components/player/EmbedPlayer';
 import { MovieStreamPlayer } from '@/components/player/MovieStreamPlayer';

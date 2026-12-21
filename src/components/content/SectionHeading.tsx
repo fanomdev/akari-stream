@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 
 interface SectionHeadingProps {
   title: string;

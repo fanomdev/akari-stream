@@ -1,7 +1,7 @@
 'use client';
 
 import { CircleAlert, KeyRound, LoaderCircle, PartyPopper } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLibrary } from '@/components/providers/LibraryProvider';

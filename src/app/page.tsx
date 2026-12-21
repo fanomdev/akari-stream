@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { InlineNotice } from '@/components/content/States';
 import { ContentRail } from '@/components/content/ContentRail';
 import { MovieCard } from '@/components/content/MovieCard';
@@ -12,13 +12,13 @@ import { getHomeDataServer } from '@/lib/catalog-server';
 import type { AiringEpisode } from '@/lib/types';
 import { relativeTime } from '@/lib/utils';
 
-export const revalidate = 600;
+export const revalidate = 1800;
 
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
 };
 
-const getCachedHome = unstable_cache(getHomeDataServer, ['akari:home:v2'], { revalidate: 600 });
+const getCachedHome = unstable_cache(getHomeDataServer, ['akari:home:v2'], { revalidate: 1800 });
 
 function AiringCard({ entry }: { entry: AiringEpisode }) {
   const { media } = entry;

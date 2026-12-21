@@ -1,6 +1,6 @@
 import { ArrowLeft, CalendarClock, ExternalLink, Play, Star } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { notFound } from 'next/navigation';
 import { ContentRail } from '@/components/content/ContentRail';
 import { PosterCard } from '@/components/content/PosterCard';
@@ -17,7 +17,7 @@ import { formatDate, formatRuntime, isValidAnimeId, scoreLabel, stripHtml, trunc
 // Detail pages depend only on catalogue data (no cookies/headers), so cache
 // the rendered route at the CDN edge. Uncached function responses are billed
 // as Fast Origin Transfer; ISR cache hits skip the function entirely.
-export const revalidate = 300;
+export const revalidate = 1800;
 export const dynamicParams = true;
 
 /** No params are prerendered at build time; views generate and cache on demand (ISR). */

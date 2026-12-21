@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowUpRight, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { useEffect, useMemo, useState } from 'react';
 import { SafeImage } from '@/components/content/SafeImage';
 import type { Episode } from '@/lib/types';

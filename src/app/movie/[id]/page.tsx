@@ -1,6 +1,6 @@
 import { ArrowLeft, BadgeCheck, ExternalLink, Info, Play, ShieldCheck, Star } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/navigation/AppLink';
 import { notFound } from 'next/navigation';
 import { ContentRail } from '@/components/content/ContentRail';
 import { MovieCard } from '@/components/content/MovieCard';
@@ -13,7 +13,7 @@ import { getMovieCached } from '@/lib/cached-details';
 import { previewImages, SITE_NAME } from '@/lib/metadata';
 import { formatDate, formatRuntime, isHttpUrl, isValidMovieId, scoreLabel, stripHtml, truncate } from '@/lib/utils';
 
-export const revalidate = 600;
+export const revalidate = 3600;
 export const dynamicParams = true;
 
 /** No params are prerendered at build time; views generate and cache on demand (ISR). */
