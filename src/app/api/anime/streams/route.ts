@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAnime } from '@/lib/catalog';
-import { anilistIdForAnime, getKuhiStreams } from '@/lib/providers/kuhi';
+import { anilistIdForAnime, embedProxyUrl, getKuhiStreams } from '@/lib/providers/kuhi';
 import { isValidAnimeId } from '@/lib/utils';
 import type { PlaybackSource } from '@/lib/types';
 
@@ -10,16 +10,25 @@ function embedAnimeSources(
   episode: number,
   type: 'sub' | 'dub',
 ): PlaybackSource[] {
-  // These embeds are loaded directly by the browser (iframe) — never routed
-  // through Kuhi or the Cloudflare Workers. MegaPlay was already present with
-  // the exact same URL, so it is kept once (no duplicate source).
+  // MegaPlay, Anixo and MegaVid (ani + MAL) are routed through the akari-kuhi
+  // Cloudflare Worker (/e/<host>/...) so the embed page, API calls and video
+  // segments are fetched via Cloudflare rather than straight from the embed
+  // hosts. VidPlus stays direct: player.vidplus.to serves a Cloudflare Turnstile
+  // challenge that a server-side proxy cannot pass.
+  const megaplayUrl = `https://megaplay.buzz/stream/ani/${anilistId}/${episode}/${type}`;
+  const anixoUrl = `https://anixo.buzz/embed/ani/${anilistId}/${episode}/${type}?color=%23e63946`;
+  const megavidUrl = `https://megavid.buzz/ani/${anilistId}/${episode}/${type}?color=%23e63946&autoplay=true`;
+  const megavidMalUrl = malId
+    ? `https://megavid.buzz/mal/${malId}/${episode}/${type}?color=%23e63946&autoplay=true`
+    : null;
+  const vidplusUrl = `https://player.vidplus.to/embed/anime/${anilistId}/${episode}?dub=${type === 'dub' ? 'true' : 'false'}`;
   return [
     {
       id: `megaplay-${anilistId}-${episode}-${type}`,
       provider: 'MegaPlay',
       label: `MegaPlay (${type})`,
       kind: 'embed',
-      url: `https://megaplay.buzz/stream/ani/${anilistId}/${episode}/${type}`,
+      url: embedProxyUrl(megaplayUrl),
       official: false,
     },
     {
@@ -27,7 +36,7 @@ function embedAnimeSources(
       provider: 'Anixo',
       label: `Anixo (${type})`,
       kind: 'embed',
-      url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}/${type}?color=%23e63946`,
+      url: embedProxyUrl(anixoUrl),
       official: false,
     },
     {
@@ -35,17 +44,17 @@ function embedAnimeSources(
       provider: 'MegaVid',
       label: `MegaVid (${type})`,
       kind: 'embed',
-      url: `https://megavid.buzz/ani/${anilistId}/${episode}/${type}?color=%23e63946&autoplay=true`,
+      url: embedProxyUrl(megavidUrl),
       official: false,
     },
-    ...(malId
+    ...(megavidMalUrl
       ? [
           {
             id: `megavid-mal-${malId}-${episode}-${type}`,
             provider: 'MegaVid',
             label: `MegaVid MAL (${type})`,
             kind: 'embed' as const,
-            url: `https://megavid.buzz/mal/${malId}/${episode}/${type}?color=%23e63946&autoplay=true`,
+            url: embedProxyUrl(megavidMalUrl),
             official: false,
           },
         ]
@@ -55,7 +64,7 @@ function embedAnimeSources(
       provider: 'VidPlus',
       label: `VidPlus (${type})`,
       kind: 'embed',
-      url: `https://player.vidplus.to/embed/anime/${anilistId}/${episode}?dub=${type === 'dub' ? 'true' : 'false'}`,
+      url: vidplusUrl,
       official: false,
     },
   ];

@@ -50,6 +50,24 @@ function publicVideoBase(): string | null {
   }
 }
 
+/**
+ * Route a third-party embed URL through the `akari-kuhi` Worker's /e/<host>/
+ * reverse proxy when a remote video base is configured. In local development
+ * (or when unset) the original provider URL is returned unchanged.
+ */
+export function embedProxyUrl(target: string): string {
+  const base = publicVideoBase();
+  if (!base) return target;
+  try {
+    const url = new URL(target);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return target;
+    if (url.username || url.password) return target;
+    return `${base}/e/${url.hostname.toLowerCase()}${url.pathname}${url.search}`;
+  } catch {
+    return target;
+  }
+}
+
 function proxyUrl(endpoint: 'proxy_m3u8' | 'proxy_segment', url: string, referer?: string): string {
   const params = new URLSearchParams({ url });
   if (referer) params.set('referer', referer);

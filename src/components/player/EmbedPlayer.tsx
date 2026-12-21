@@ -28,7 +28,7 @@ export function EmbedPlayer({ title, source }: EmbedPlayerProps) {
           className="absolute inset-0 h-full w-full"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
           allowFullScreen
-          referrerPolicy="no-referrer"
+          referrerPolicy="strict-origin-when-cross-origin"
           loading="lazy"
           sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
         />
