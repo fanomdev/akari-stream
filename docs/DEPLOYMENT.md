@@ -147,14 +147,16 @@ Notes:
 
 ---
 
-## 4. Cloudflare Workers — Next.js web tier (primary)
+## 4. Cloudflare Pages — Next.js web tier (primary)
 
-AKARI is deployed to Cloudflare with [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare) as the Worker `akari` (`https://akari.fanomdev.workers.dev`). The Worker serves the HTML/RSC/API responses and all `/_next/static/*` assets; ISR pages and the Next data cache live in the Workers KV namespace `NEXT_INC_CACHE_KV` (configured in `open-next.config.ts` + `wrangler.jsonc`).
+AKARI is deployed to **Cloudflare Pages** (project `akari-stream`, `https://akari-stream.pages.dev`) with [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare). `akari.pages.dev` is already owned by another Cloudflare account (pages.dev names are globally unique), so the project uses the `-stream` suffix; visitors use the custom domain `https://akari.devs.surf`.
 
-1. Authenticate wrangler (`npx wrangler login`) and create the cache namespace once:
+The build is a standard OpenNext build (`.open-next`), then `scripts/prepare-pages.mjs` assembles `.pages-out/`: static assets at the root, and the OpenNext worker under `_worker.js/` (Pages advanced mode). Its generated `index.js` serves static files through the Pages `ASSETS` binding, forwards everything else to Next, and installs a `require` shim from `node:module` — the Pages production bundler leaves bare `require("node:...")` calls in Next's CJS chunks, unlike `wrangler deploy` / local dev. ISR pages and the Next data cache live in the KV namespace `NEXT_INC_CACHE_KV` (id in `wrangler.jsonc`); stale pages revalidate with the `direct` queue (`open-next.config.ts`).
+
+1. Authenticate wrangler (`npx wrangler login`). The cache namespace and Pages project already exist (`wrangler pages project list`); if recreating from scratch:
    ```bash
-   npx wrangler kv namespace create akari-opennext-cache
-   # put the returned id into wrangler.jsonc -> kv_namespaces[0].id
+   npx wrangler kv namespace create akari-opennext-cache   # id -> wrangler.jsonc
+   npx wrangler pages project create akari-stream --production-branch=main --force
    ```
 2. Put the server-only values in `.env.production.local` (gitignored; read at build time):
    ```bash
@@ -165,24 +167,28 @@ AKARI is deployed to Cloudflare with [`@opennextjs/cloudflare`](https://opennext
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
    ```
    `AKARI_API_URL`, `KUHI_API_URL` and `NEXT_PUBLIC_SITE_URL` are also declared in `wrangler.jsonc` `vars`.
-3. Push the two Supabase values as Worker secrets (runtime middleware `/sb/*` proxy and auth routes read them from the Worker env):
+3. Push the two Supabase values as Pages secrets so the runtime `/sb/*` middleware proxy can read them:
    ```bash
-   npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
-   npx wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY
+   npx wrangler pages secret put NEXT_PUBLIC_SUPABASE_URL --project-name akari-stream
+   npx wrangler pages secret put NEXT_PUBLIC_SUPABASE_ANON_KEY --project-name akari-stream
    ```
 4. Build, deploy and verify:
    ```bash
-   npm run cf:build && npm run cf:deploy        # or: npm run cf:preview for local workerd
-   curl https://akari.fanomdev.workers.dev/api/health
-   curl https://akari.fanomdev.workers.dev/sb/auth/v1/health
+   npm run cf:pages:build      # opennextjs-cloudflare build && node scripts/prepare-pages.mjs
+   npm run cf:pages:deploy     # node scripts/prepare-pages.mjs && wrangler pages deploy .pages-out --branch main
+   curl https://akari-stream.pages.dev/api/health
+   curl https://akari-stream.pages.dev/sb/auth/v1/health
    ```
-5. Add the site origin (`https://akari.devs.surf`, plus `https://akari.fanomdev.workers.dev` while testing) to Supabase **Authentication → URL Configuration → Redirect URLs** (`/auth/callback`, `/reset-password`).
-6. Custom domain: `devs.surf` DNS is at Spaceship. To serve `akari.devs.surf` from this Worker, move the zone's nameservers to Cloudflare (free), then add `akari.devs.surf` as a Custom Domain on the `akari` Worker and recreate any other DNS records in Cloudflare. A plain CNAME to `*.workers.dev` does not work for Workers custom hostnames.
-7. Changing a `NEXT_PUBLIC_*` value requires `npm run cf:build && npm run cf:deploy` (inlined at build time) and re-running `wrangler secret put` for the runtime copy.
+   `npx wrangler pages dev .pages-out --port 8792` serves the same output locally (advanced-mode worker + `ASSETS`).
+5. Add the site origin (`https://akari.devs.surf`, plus `https://akari-stream.pages.dev` while testing) to Supabase **Authentication → URL Configuration → Redirect URLs** (`/auth/callback`, `/reset-password`).
+6. Custom domain: `akari.devs.surf` is attached to the Pages project (`akari-stream`). `devs.surf` DNS is at Spaceship: set `akari` as a **CNAME** to `akari-stream.pages.dev` (replace the old `vercel-dns-017.com` CNAME). Pages issues the TLS certificate once the CNAME resolves (`validation_data.method = http`).
+7. Changing a `NEXT_PUBLIC_*` value requires `npm run cf:pages:build && npm run cf:pages:deploy` (inlined at build time) and re-running `wrangler pages secret put` for the runtime copy.
+
+The same OpenNext build can also be deployed as a Cloudflare **Worker** backup, `akari` (`https://akari.fanomdev.workers.dev`): `npx wrangler deploy -c wrangler.worker.jsonc` (uses `.open-next/` assets + `WORKER_SELF_REFERENCE`). `wrangler.jsonc` is the Pages config; `wrangler.worker.jsonc` is the Worker one.
 
 ---
 
-## 4b. Vercel — alternative Next.js web tier
+## 4c. Vercel — alternative Next.js web tier
 
 1. Import the repository into Vercel. If the repository root is a parent of `akari/`, set **Root Directory** to `akari`. Framework preset: Next.js. Node.js 22.x.
 2. Add environment variables (Production, Preview and Development as appropriate):

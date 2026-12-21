@@ -1,20 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "akari",
-  "main": ".open-next/worker.js",
+  // Cloudflare Pages project for the AKARI Next.js site (advanced-mode
+  // `_worker.js`, built by scripts/prepare-pages.mjs).
+  //   Preview: wrangler pages dev .pages-out --port 8792
+  //   Deploy:  wrangler pages deploy .pages-out --branch main
+  // (`akari.pages.dev` is owned by another account, hence the -stream suffix.)
+  // The same OpenNext build can also be deployed as the Worker `akari` with
+  // wrangler.worker.jsonc (`wrangler deploy -c wrangler.worker.jsonc`).
+  "name": "akari-stream",
+  "pages_build_output_dir": ".pages-out",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "assets": {
-    "directory": ".open-next/assets",
-    "binding": "ASSETS"
-  },
-  "services": [
-    {
-      // Self-reference binding used by OpenNext for ISR revalidation and queues.
-      "binding": "WORKER_SELF_REFERENCE",
-      "service": "akari"
-    }
-  ],
   "kv_namespaces": [
     {
       // ISR page + Next data cache storage (see open-next.config.ts).
@@ -28,8 +24,5 @@
     "AKARI_API_URL": "https://akari-api.fanomdev.workers.dev",
     "KUHI_API_URL": "https://akari-kuhi.fanomdev.workers.dev",
     "NEXT_PUBLIC_SITE_URL": "https://akari.devs.surf"
-  },
-  "observability": {
-    "enabled": true
   }
 }

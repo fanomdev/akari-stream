@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Backup deployment of the same OpenNext build as a Worker with static
+  // assets (`https://akari.fanomdev.workers.dev`). The primary site is the
+  // Pages project configured in wrangler.jsonc.
+  //   Deploy: npx wrangler deploy -c wrangler.worker.jsonc
+  "name": "akari",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      // Self-reference binding used by OpenNext for ISR revalidation and queues.
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "akari"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // ISR page + Next data cache storage (see open-next.config.ts).
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "232fd6495c6a43599045d9ae12a7b377"
+    }
+  ],
+  "vars": {
+    "AKARI_API_URL": "https://akari-api.fanomdev.workers.dev",
+    "KUHI_API_URL": "https://akari-kuhi.fanomdev.workers.dev",
+    "NEXT_PUBLIC_SITE_URL": "https://akari.devs.surf"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

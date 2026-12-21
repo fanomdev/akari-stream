@@ -82,7 +82,7 @@ Mainstream film results come from Cinemeta and open-film matches from the Intern
 Browser (Next.js App Router, RSC + client components)
    │  Supabase JS (auth + RLS-protected library), guest localStorage
    ▼
-Next.js server (Vercel)
+Next.js server (Cloudflare Pages · akari-stream.pages.dev)
    ├─ src/lib/catalog-server.ts ──► Cloudflare Worker  /v1/home /v1/search /v1/suggest /v1/detail
    ├─ src/app/api/*  (proxy)   ──► Cloudflare Worker  (+ /v1/subtitles, /v1/movie/streams)
    └─ without AKARI_API_URL: runs the same shared code in-process
@@ -115,10 +115,10 @@ All `/v1/*` responses include `X-Akari-Request-Id`, security headers and rate-li
 
 | Variable | Where | Required | Purpose |
 | --- | --- | --- | --- |
-| `AKARI_API_URL` | Next server (Vercel) | No | Worker origin, e.g. `https://akari-api.<subdomain>.workers.dev`. HTTPS only outside local dev; no path, query or credentials. |
+| `AKARI_API_URL` | Next server (Cloudflare Pages) | No | Worker origin, e.g. `https://akari-api.<subdomain>.workers.dev`. HTTPS only outside local dev; no path, query or credentials. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Next (browser + server) | No | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Next (browser + server) | No | Supabase anon key (RLS protects user rows). |
-| `KUHI_API_URL` | Next server (Vercel) | No | Kuhi streaming service origin. Defaults to `http://127.0.0.1:9797` for local dev; in production use the `akari-kuhi` Worker origin, e.g. `https://akari-kuhi.<subdomain>.workers.dev`. |
+| `KUHI_API_URL` | Next server (Cloudflare Pages) | No | Kuhi streaming service origin. Defaults to `http://127.0.0.1:9797` for local dev; in production use the `akari-kuhi` Worker origin, e.g. `https://akari-kuhi.<subdomain>.workers.dev`. |
 | `KUHI_ORIGIN` | `akari-kuhi` Worker (`worker-kuhi/`) | For streaming | Stable HTTPS origin of the Kuhi container (e.g. `https://akari-kuhi.onrender.com`), set as a Worker secret. No path, query, credentials or trailing slash. |
 | `ANIME_SUBTITLE_HOSTS` | Next server | No | Extra comma-separated hosts allowed as anime subtitle sources from Kuhi (defaults to `fernbucket.cc,lostdreamland.cc`). |
 | `CORS_ORIGINS` | `worker/wrangler.toml` / Worker var | No | Comma-separated browser origins for cross-origin calls (defaults to localhost in dev config). Same-origin is always allowed. |
@@ -149,6 +149,8 @@ No secret is read by client components; only `NEXT_PUBLIC_*` values reach the br
 | `npm run worker:check` | Wrangler dry-run bundle |
 | `npm run worker:dev` | Local Worker on `127.0.0.1:8787` |
 | `npm run worker:deploy` | Deploy Worker with Wrangler |
+| `npm run cf:pages:build` | OpenNext build + assemble `.pages-out` for Cloudflare Pages |
+| `npm run cf:pages:deploy` | Deploy `.pages-out` to the `akari-stream` Pages project |
 
 ## Testing status
 
@@ -173,8 +175,8 @@ Bugs found by this QA and fixed in source before the final run: clipped hero syn
 Not verified here (no accounts/credentials in this environment) and must be checked after you configure them:
 
 - Applying the Supabase migration and exercising real sign-up, email confirmation, recovery, RLS isolation and library sync.
-- Deploying Kuhi to a permanent container host and setting `KUHI_ORIGIN` on the `akari-kuhi` Worker (the deployed Worker currently forwards to a temporary tunnel).
-- Redeploying AKARI to Vercel after the Kuhi health/fallback changes (no Vercel token in this workspace), then re-running the live smoke tests.
+- Deploying Kuhi to a permanent container host and setting `KUHI_ORIGIN` on the `akari-kuhi` Worker (the Worker currently forwards to a local Kuhi process through a temporary `trycloudflare` tunnel).
+- Pointing `akari.devs.surf` (DNS at Spaceship) at Pages: change the `akari` CNAME from `vercel-dns-017.com` to `akari-stream.pages.dev`; the domain is already attached to the Pages project.
 - The catalog Worker's distributed rate-limit binding in production and optional R2 caching.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for step-by-step setup and a post-deploy checklist.

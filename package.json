@@ -2,7 +2,7 @@
   "name": "akari",
   "version": "1.0.0",
   "private": true,
-  "description": "AKARI \u2014 a cinematic discovery and streaming platform for anime and open-license films.",
+  "description": "AKARI — a cinematic discovery and streaming platform for anime and open-license films.",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
@@ -18,7 +18,9 @@
     "worker:kuhi:deploy": "node scripts/prepare-worker-assets.mjs && wrangler deploy --config worker-kuhi/wrangler.toml",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare deploy"
+    "cf:deploy": "opennextjs-cloudflare deploy",
+    "cf:pages:build": "opennextjs-cloudflare build && node scripts/prepare-pages.mjs",
+    "cf:pages:deploy": "node scripts/prepare-pages.mjs && wrangler pages deploy .pages-out --branch main"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",
