@@ -24,8 +24,9 @@ EDGE_CACHE = "true"
 # with the binding below.
 RATE_LIMIT_PER_MINUTE = "120"
 # AniList blocks Cloudflare Workers egress IPs (HTTP 403), so the Worker sends
-# its AniList GraphQL requests through the site's server-side relay route.
-ANILIST_RELAY_URL = "https://akari-stream.vercel.app/api/anilist"
+# its AniList GraphQL requests through the Kuhi Worker relay, which forwards to
+# https://graphql.anilist.co from its own IP.
+ANILIST_RELAY_URL = "https://akari-kuhi.ayanbasit269.workers.dev/anilist"
 
 # Distributed per-IP rate limiting binding. The free plan supports this.
 [[unsafe.bindings]]

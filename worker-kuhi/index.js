@@ -17,7 +17,7 @@
 
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET,HEAD,OPTIONS',
+  'access-control-allow-methods': 'GET,HEAD,POST,OPTIONS',
   'access-control-allow-headers': 'Range,Content-Type,Accept,Origin,Referer',
   'access-control-expose-headers': 'Content-Length,Content-Range,Accept-Ranges,Content-Type,Content-Disposition',
 };
@@ -246,13 +246,24 @@ async function handleKuhi(request, env, url) {
   if (range) headers.set('range', range);
   const accept = request.headers.get('accept');
   if (accept) headers.set('accept', accept);
+  const contentType = request.headers.get('content-type');
+  if (contentType) headers.set('content-type', contentType);
   // Do NOT forward accept-encoding: letting the runtime negotiate and decode
   // upstream bodies avoids content-encoding / content-length mismatches.
   headers.set('user-agent', 'AKARI-kuhi-proxy/1.0');
 
+  let body;
+  if (request.method === 'POST') {
+    try {
+      body = await request.arrayBuffer();
+    } catch {
+      return jsonError('Could not read the request body.', 400);
+    }
+  }
+
   let resp;
   try {
-    resp = await fetch(origin + url.pathname + url.search, { method: request.method, headers, redirect: 'follow' });
+    resp = await fetch(origin + url.pathname + url.search, { method: request.method, headers, body, redirect: 'follow' });
   } catch {
     return jsonError('The Kuhi stream service could not be reached.', 502);
   }
@@ -305,7 +316,14 @@ export default {
       }
     }
 
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
+    // POST is only forwarded for the AniList GraphQL relay (/anilist), which
+    // Kuhi forwards to https://graphql.anilist.co from its own egress IP.
+    const isAnilistRelay = url.pathname === '/anilist';
+    const methodAllowed =
+      request.method === 'GET' ||
+      request.method === 'HEAD' ||
+      (isAnilistRelay && request.method === 'POST');
+    if (!methodAllowed) {
       return jsonError('Method not allowed.', 405, { allow: 'GET, HEAD, OPTIONS' });
     }
     return handleKuhi(request, env, url);

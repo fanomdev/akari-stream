@@ -131,9 +131,14 @@ Anime playback (`/watch/anime/[id]`) needs Kuhi, the Python streaming service in
    npx wrangler deploy
    ```
    `worker-kuhi/wrangler.toml` deliberately has no `KUHI_ORIGIN` var: a plain var would overwrite the secret on the next `wrangler deploy`. Don't commit the real URL there; keep it in the Worker secret.
+   The same Worker also exposes `/anilist` (`GET`/`POST`), which Kuhi forwards to `https://graphql.anilist.co`. AniList blocks Cloudflare egress IPs, so the catalog Worker and Pages read `ANILIST_RELAY_URL=https://akari-kuhi.<your-subdomain>.workers.dev/anilist` (set in `worker/wrangler.toml`, `wrangler.jsonc` and the Pages project env vars). Kuhi must be reachable for episode counts to come from AniList; without it they fall back to Kitsu.
 4. Verify the whole chain through the Worker:
    ```bash
    curl https://akari-kuhi.<your-subdomain>.workers.dev/health
+   curl -X POST https://akari-kuhi.<your-subdomain>.workers.dev/anilist \
+     -H 'Content-Type: application/json' \
+     -d '{"query":"query($id:Int){ Media(id:$id,type:ANIME){ episodes } }","variables":{"id":16498}}'
+   # expect {"data":{"Media":{"episodes":25}}}
    curl "https://akari-kuhi.<your-subdomain>.workers.dev/anime/extract/16498?e=1&type=sub" | head -c 400
    # expect JSON with "provider": "anizone" (or another provider) and "type": "hls" streams
    ```

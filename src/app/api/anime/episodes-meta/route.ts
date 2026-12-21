@@ -21,37 +21,21 @@ export async function GET(request: Request) {
       anilistId = await anilistIdForAnime(anime);
     } catch {}
 
-    let anilistEpisodes: number | null = null;
-    let nextAiringEpisode: number | null = null;
-    if (anilistId) {
-      try {
-        const res = await fetch('https://graphql.anilist.co', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            query: `query($id:Int){ Media(id:$id,type:ANIME){ episodes nextAiringEpisode{ episode } } }`,
-            variables: { id: anilistId },
-          }),
-          cache: 'no-store',
-        });
-        if (res.ok) {
-          const json = await res.json() as { data?: { Media?: { episodes?: number | null; nextAiringEpisode?: { episode?: number | null } | null } } };
-          const media = json.data?.Media;
-          anilistEpisodes = typeof media?.episodes === 'number' && media.episodes > 0 ? media.episodes : null;
-          nextAiringEpisode = typeof media?.nextAiringEpisode?.episode === 'number' ? media.nextAiringEpisode.episode : null;
-        }
-      } catch {}
-    }
-
+    // `getAnime` already resolved AniList (through the relay when the server's
+    // egress is blocked), so the count comes from that same AniList record.
+    const anilistEpisodes = anime.anilistEpisodeCount ?? null;
+    const nextAiringEpisode = anime.nextAiring?.episode ?? null;
     const releasedFromAiring = nextAiringEpisode && nextAiringEpisode > 1 ? nextAiringEpisode - 1 : null;
-    const total = Math.max(anilistEpisodes ?? 0, releasedFromAiring ?? 0, anime.episodes ?? 0, anime.episodeList?.length ?? 0);
+    const total = anilistEpisodes && anilistEpisodes > 0
+      ? Math.max(anilistEpisodes, releasedFromAiring ?? 0)
+      : Math.max(anime.totalEpisodes ?? 0, anime.availableEpisodeCount ?? 0, anime.episodeList?.length ?? 0);
 
     return NextResponse.json(
       {
         id,
         anilistId,
         totalEpisodes: total > 0 ? total : null,
-        anilistEpisodes,
+        anilistEpisodes: anilistEpisodes && anilistEpisodes > 0 ? anilistEpisodes : null,
         nextAiringEpisode,
         kitsuListed: anime.episodeList?.length ?? 0,
       },

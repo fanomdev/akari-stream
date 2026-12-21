@@ -12,15 +12,26 @@ import { stripHtml, uniq } from '../utils';
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
 /**
- * Cloudflare Workers egress is blocked by AniList, so the edge API points its
- * AniList requests at the Vercel-side relay route. Next.js and local runs keep
- * calling AniList directly unless a relay is explicitly configured.
+ * Cloudflare Workers/Pages egress is blocked by AniList, so those runtimes
+ * point their AniList requests at a relay endpoint (the Kuhi Worker's
+ * `/anilist` route, which forwards to https://graphql.anilist.co from its own
+ * IP). Next.js and local runs call AniList directly unless a relay is set via
+ * `configureAnilistRelay(...)` or the ANILIST_RELAY_URL env var.
  */
-let anilistRequestUrl = ANILIST_ENDPOINT;
+let anilistRelayOverride: string | null = null;
 
 export function configureAnilistRelay(relayUrl?: string | null): void {
   const trimmed = relayUrl?.trim();
-  anilistRequestUrl = trimmed && /^https?:\/\//i.test(trimmed) ? trimmed : ANILIST_ENDPOINT;
+  anilistRelayOverride = trimmed && /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+function anilistEndpoint(): string {
+  if (anilistRelayOverride) return anilistRelayOverride;
+  // Read at request time: on Cloudflare Pages the runtime env is populated
+  // after module evaluation, so a top-level read would miss the var.
+  const envRelay = typeof process !== 'undefined' ? process.env?.ANILIST_RELAY_URL?.trim() : undefined;
+  if (envRelay && /^https?:\/\//i.test(envRelay)) return envRelay;
+  return ANILIST_ENDPOINT;
 }
 
 export const ANIME_GENRES = [
@@ -288,7 +299,7 @@ async function anilistRequest<T>(query: string, variables: Record<string, unknow
 
   let response: Response;
   try {
-    response = await fetch(anilistRequestUrl, {
+    response = await fetch(anilistEndpoint(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

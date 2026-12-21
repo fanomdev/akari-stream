@@ -24,6 +24,7 @@ import {
   browseKitsuAnime,
   enrichWithKitsuStreamingLinks,
   findAnilistIdByKitsuId,
+  findKitsuIdByAnilistId,
   getKitsuAnimeDetail,
   getKitsuHome,
   kitsuIdFromSlug,
@@ -205,19 +206,21 @@ async function enrichWithAniListEpisodes(detail: ContentDetail | null, kitsuId: 
     const anilistDetail = await getAnimeDetail(anilistId);
     if (!anilistDetail) return detail;
 
-    const anilistTotal = Math.max(anilistDetail.totalEpisodes ?? 0, anilistDetail.availableEpisodeCount ?? 0);
+    const anilistTotal = Math.min(Math.max(anilistDetail.totalEpisodes ?? 0, anilistDetail.availableEpisodeCount ?? 0), 5000);
     const kitsuTotal = Math.max(detail.totalEpisodes ?? 0, detail.availableEpisodeCount ?? 0, detail.episodeList.length);
-    const totalEpisodes = Math.max(anilistTotal, kitsuTotal, 0) || null;
-    const availableEpisodeCount = Math.max(anilistDetail.availableEpisodeCount ?? 0, detail.availableEpisodeCount ?? 0, totalEpisodes ?? 0) || null;
+    // AniList is the episode-count source of truth; Kitsu's larger count is
+    // only used when AniList reports none.
+    const totalEpisodes = anilistTotal > 0 ? anilistTotal : kitsuTotal || null;
+    const availableEpisodeCount = totalEpisodes;
 
-    // Prefer the richer episode list (titles/thumbnails) but extend to the
-    // larger known total so the watch switcher never stops at 100/200.
+    // Prefer the richer episode list (Kitsu titles/thumbnails) and cap the
+    // list length to the AniList count.
     const byNumber = new Map<number, (typeof detail.episodeList)[number]>();
     for (const ep of detail.episodeList) byNumber.set(ep.number, ep);
     for (const ep of anilistDetail.episodeList) {
       if (!byNumber.has(ep.number)) byNumber.set(ep.number, ep);
     }
-    const maxKnown = Math.max(totalEpisodes ?? 0, availableEpisodeCount ?? 0, ...Array.from(byNumber.keys(), (n) => n || 0));
+    const maxKnown = totalEpisodes ?? 0;
     const episodeList = maxKnown > 0
       ? Array.from({ length: Math.min(maxKnown, 5000) }, (_, index) => {
           const number = index + 1;
@@ -228,6 +231,7 @@ async function enrichWithAniListEpisodes(detail: ContentDetail | null, kitsuId: 
     return {
       ...detail,
       episodeList,
+      anilistEpisodeCount: anilistTotal > 0 ? anilistTotal : null,
       totalEpisodes: totalEpisodes ?? detail.totalEpisodes ?? null,
       availableEpisodeCount: availableEpisodeCount ?? detail.availableEpisodeCount ?? null,
       nextAiring: detail.nextAiring ?? anilistDetail.nextAiring ?? null,
@@ -238,38 +242,63 @@ async function enrichWithAniListEpisodes(detail: ContentDetail | null, kitsuId: 
 }
 
 /**
- * Keep AniList metadata as the source of truth while borrowing Kitsu's larger
- * episode total (e.g. One Piece 1421 vs AniList's next-airing count) so the
- * player's episode switcher reaches the full run.
+ * Keep AniList metadata as the source of truth (including the episode count)
+ * while borrowing Kitsu's episode titles and thumbnails for the episode guide.
+ * The episode list is capped to AniList's episode count so the guide and the
+ * player switcher both stop at the AniList total.
  */
 async function enrichWithKitsuTotal(detail: ContentDetail, kitsuId: string): Promise<ContentDetail> {
+  const anilistRaw = Math.max(detail.totalEpisodes ?? 0, detail.availableEpisodeCount ?? 0);
+  const anilistCount = anilistRaw > 0 ? Math.min(anilistRaw, 5000) : 0;
+  const withCount: ContentDetail = {
+    ...detail,
+    anilistEpisodeCount: anilistCount > 0 ? anilistCount : detail.anilistEpisodeCount ?? null,
+  };
   try {
     const kitsuDetail = await getKitsuAnimeDetail(kitsuId);
-    if (!kitsuDetail) return detail;
-    const kitsuTotal = Math.max(kitsuDetail.totalEpisodes ?? 0, kitsuDetail.episodeList.length, kitsuDetail.availableEpisodeCount ?? 0);
-    const anilistTotal = Math.max(detail.totalEpisodes ?? 0, detail.availableEpisodeCount ?? 0, detail.episodeList.length);
-    const total = Math.max(kitsuTotal, anilistTotal);
-    if (total <= 0) return detail;
+    if (!kitsuDetail) return withCount;
+    // AniList decides the length; only when it reports no episode count at all
+    // do we fall back to Kitsu's own count.
+    const target = anilistCount > 0
+      ? anilistCount
+      : Math.min(Math.max(kitsuDetail.totalEpisodes ?? 0, kitsuDetail.episodeList.length, 0), 5000);
+    if (target <= 0) return withCount;
 
-    const cappedTotal = Math.min(total, 5000);
     const byNumber = new Map<number, Episode>();
-    for (const ep of detail.episodeList) byNumber.set(ep.number, ep);
-    for (const ep of kitsuDetail.episodeList) {
-      const existing = byNumber.get(ep.number);
-      if (!existing || /^Episode \d+$/.test(existing.title)) byNumber.set(ep.number, ep);
+    for (const ep of detail.episodeList) {
+      if (ep.number >= 1 && ep.number <= target) byNumber.set(ep.number, ep);
     }
-    const episodeList = Array.from({ length: cappedTotal }, (_, index) => {
+    // Kitsu supplies the guide's titles and posters; AniList's official link
+    // and provider stay on the record where it has one.
+    for (const ep of kitsuDetail.episodeList) {
+      if (ep.number < 1 || ep.number > target) continue;
+      const existing = byNumber.get(ep.number);
+      if (!existing) {
+        byNumber.set(ep.number, ep);
+        continue;
+      }
+      const kitsuHasTitle = Boolean(ep.title) && !/^Episode \d+$/.test(ep.title);
+      byNumber.set(ep.number, {
+        ...existing,
+        title: kitsuHasTitle ? ep.title : existing.title,
+        thumbnail: ep.thumbnail ?? existing.thumbnail ?? null,
+        airDate: ep.airDate ?? existing.airDate ?? null,
+      });
+    }
+    const episodeList = Array.from({ length: target }, (_, index) => {
       const number = index + 1;
       return byNumber.get(number) ?? { number, title: `Episode ${number}` };
     });
     return {
-      ...detail,
+      ...withCount,
       episodeList,
-      totalEpisodes: Math.max(detail.totalEpisodes ?? 0, total) || null,
-      availableEpisodeCount: Math.max(detail.availableEpisodeCount ?? 0, cappedTotal),
+      totalEpisodes: anilistCount > 0 ? anilistCount : Math.max(detail.totalEpisodes ?? 0, target) || null,
+      availableEpisodeCount: anilistCount > 0
+        ? Math.max(detail.availableEpisodeCount ?? 0, anilistCount)
+        : Math.max(detail.availableEpisodeCount ?? 0, target),
     };
   } catch {
-    return detail;
+    return withCount;
   }
 }
 
@@ -299,8 +328,22 @@ export async function getAnime(id: string): Promise<ContentDetail | null> {
   if (!Number.isInteger(numericId) || numericId <= 0) return null;
   const detail = await getAnimeDetail(numericId);
   if (!detail) return null;
+  const anilistCount = Math.min(Math.max(detail.totalEpisodes ?? 0, detail.availableEpisodeCount ?? 0), 5000);
+  const withCount: ContentDetail = {
+    ...detail,
+    anilistEpisodeCount: anilistCount > 0 ? anilistCount : null,
+  };
+  // Kitsu episode titles/thumbnails keep the guide illustrated even for legacy
+  // numeric (AniList id) URLs; AniList still decides the episode count.
+  let merged = withCount;
+  try {
+    const kitsuId = await findKitsuIdByAnilistId(numericId);
+    if (kitsuId) merged = await enrichWithKitsuTotal(withCount, kitsuId);
+  } catch {
+    // Kitsu enrichment is best-effort.
+  }
   // Add Kitsu's official streaming links alongside AniList's (best-effort).
-  return enrichWithKitsuStreamingLinks(detail);
+  return enrichWithKitsuStreamingLinks(merged);
 }
 
 export const CATALOG_SORTS = ['TRENDING_DESC', 'POPULARITY_DESC', 'SCORE_DESC', 'START_DATE_DESC', 'UPDATED_AT_DESC'] as const;

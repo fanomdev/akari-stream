@@ -81,6 +81,8 @@ export interface ContentDetail extends ContentSummary {
   season?: string | null;
   seasonYear?: number | null;
   totalEpisodes?: number | null;
+  /** Episode count reported by AniList (source of truth for the player/guide length). */
+  anilistEpisodeCount?: number | null;
   sourceMaterial?: string | null;
   availableEpisodeCount?: number | null;
   license?: string | null;

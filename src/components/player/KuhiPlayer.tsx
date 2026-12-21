@@ -151,45 +151,7 @@ function EpisodeSwitcher({
   );
 }
 
-function kitsuIdFromAnimeId(id: string): string | null {
-  const m = id.match(/^kitsu-(\d+)$/i);
-  if (m) return m[1];
-  if (/^\d+$/.test(id)) return id;
-  return null;
-}
-
-async function fetchKitsuEpisodePage(kitsuId: string, offset: number): Promise<{ items: Episode[]; count?: number; rawCount: number }> {
-  const params = new URLSearchParams({
-    'page[limit]': '20',
-    'page[offset]': String(offset),
-    sort: 'number',
-  });
-  const res = await fetch(`https://kitsu.io/api/edge/anime/${kitsuId}/episodes?${params.toString()}`, {
-    headers: { Accept: 'application/vnd.api+json' },
-  });
-  if (!res.ok) throw new Error(`Kitsu ${res.status}`);
-  const json = await res.json() as { data?: Array<{ id: string; attributes?: { number?: number | string | null; titles?: Record<string, string | undefined> | null; canonicalTitle?: string | null; airdate?: string | null; thumbnail?: { original?: string | null } | null } }>; meta?: { count?: number } };
-  const raw = json.data ?? [];
-  const items = raw.map((resource) => {
-    const attrs = resource.attributes ?? {};
-    const rawNum = attrs.number;
-    const number = typeof rawNum === 'number' ? rawNum : typeof rawNum === 'string' && rawNum.trim() ? Number(rawNum) : NaN;
-    if (!Number.isFinite(number) || number <= 0) return null;
-    const titles = attrs.titles ?? {};
-    const titleText = (titles.en || attrs.canonicalTitle || `Episode ${number}`)?.trim() || `Episode ${number}`;
-    return {
-      number,
-      title: titleText,
-      airDate: attrs.airdate || null,
-      thumbnail: attrs.thumbnail?.original || null,
-      officialUrl: null,
-      provider: null,
-    } as Episode;
-  }).filter((e): e is Episode => Boolean(e));
-  return { items, count: typeof json.meta?.count === 'number' ? json.meta.count : undefined, rawCount: raw.length };
-}
-
-export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, episodes, totalEpisodes, episode, type, baseHref }: KuhiPlayerProps) {
+export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, episodes, episode, type, baseHref }: KuhiPlayerProps) {
   const [baseSources, setBaseSources] = useState<PlaybackSource[]>([]);
   const [extraSources, setExtraSources] = useState<Record<string, PlaybackSource[]>>({});
   const [selected, setSelected] = useState(0);
@@ -298,92 +260,10 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
     if (index >= 0) setSelected((current) => (current === index ? current : index));
   }, [sources]);
 
-  const [episodeList, setEpisodeList] = useState<Episode[]>(episodes);
-
-  useEffect(() => {
-    setEpisodeList(episodes);
-  }, [animeId, episodes]);
-
-  useEffect(() => {
-    const kitsuId = kitsuIdFromAnimeId(animeId);
-    if (!kitsuId) return;
-
-    const knownTotal = Math.max(totalEpisodes ?? 0, episodes.length > 0 ? Math.max(...episodes.map((e) => e.number)) : 0);
-    const looksComplete = knownTotal > 0 ? episodes.length >= knownTotal : episodes.length >= 500;
-    // Also refetch when list is suspiciously capped (common stale 100/200 counts).
-    const suspiciousCap = episodes.length > 0 && episodes.length % 100 === 0 && episodes.length < (totalEpisodes ?? Infinity);
-    if (looksComplete && !suspiciousCap) return;
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const first = await fetchKitsuEpisodePage(kitsuId, 0);
-        if (cancelled) return;
-        let merged = [...first.items];
-        let hitEnd = first.rawCount < 20;
-        const hardCap = 5000;
-        const reported = typeof first.count === 'number' && first.count > 0 ? first.count : null;
-        const target = Math.min(hardCap, Math.max(reported ?? 0, totalEpisodes ?? 0, knownTotal, merged.length));
-        let nextOffset = 20;
-        const batchSize = 10;
-
-        const fetchOffsets = async (offsets: number[]) => {
-          const results = await Promise.allSettled(offsets.map((off) => fetchKitsuEpisodePage(kitsuId, off)));
-          if (cancelled) return;
-          for (const r of results) {
-            if (r.status !== 'fulfilled') continue;
-            merged = merged.concat(r.value.items);
-            if (r.value.rawCount < 20) hitEnd = true;
-          }
-        };
-
-        const initialTarget = Math.min(hardCap, Math.max(target, 20));
-        while (!cancelled && !hitEnd && nextOffset < initialTarget) {
-          const offsets: number[] = [];
-          for (let i = 0; i < batchSize && nextOffset < initialTarget; i += 1) {
-            offsets.push(nextOffset);
-            nextOffset += 20;
-          }
-          if (offsets.length === 0) break;
-          const before = merged.length;
-          await fetchOffsets(offsets);
-          if (merged.length === before) break;
-        }
-
-        // Probe beyond stale counts (100/200) until short page.
-        while (!cancelled && !hitEnd && nextOffset < hardCap) {
-          const offsets: number[] = [];
-          for (let i = 0; i < batchSize && nextOffset < hardCap; i += 1) {
-            offsets.push(nextOffset);
-            nextOffset += 20;
-          }
-          const before = merged.length;
-          await fetchOffsets(offsets);
-          if (merged.length === before || hitEnd) break;
-        }
-
-        const byNum = new Map<number, Episode>();
-        for (const ep of merged) byNum.set(ep.number, ep);
-        const final = Array.from(byNum.values()).sort((a, b) => a.number - b.number);
-
-        if (!cancelled && final.length > 0) {
-          const maxKnown = Math.max(totalEpisodes ?? 0, final[final.length - 1]?.number ?? 0, knownTotal);
-          const full = maxKnown > final.length
-            ? Array.from({ length: Math.min(maxKnown, hardCap) }, (_, index) => {
-                const number = index + 1;
-                return byNum.get(number) ?? { number, title: `Episode ${number}` };
-              })
-            : final;
-          setEpisodeList((prev) => (full.length >= prev.length ? full : prev));
-        }
-      } catch {
-        // ignore - keep server/synthesized episodes
-      }
-    })();
-
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [animeId, totalEpisodes]);
+  // The episode list (and its length) comes from AniList via the server; no
+  // client-side expansion from Kitsu here, so the switcher stops at the
+  // AniList episode count.
+  const episodesForSwitcher = episodes;
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const active = sources[selected] ?? sources[0];
@@ -481,7 +361,7 @@ export function KuhiPlayer({ animeId, title, poster, backdrop, year, duration, e
         </div>
       )}
 
-      <EpisodeSwitcher episodes={episodeList} episode={episode} type={type} baseHref={baseHref} />
+      <EpisodeSwitcher episodes={episodesForSwitcher} episode={episode} type={type} baseHref={baseHref} />
 
       <p className="mt-5 text-xs leading-relaxed text-bone-500">
         Sources include Kuhi (VidPlay/Vidstream, Animegg, AniZone) and MegaPlay, Anixo, MegaVid, VidPlus embeds when available. If one source fails, try another.

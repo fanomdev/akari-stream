@@ -60,11 +60,15 @@ export default async function WatchAnimePage({ params, searchParams }: PageProps
   const anime = await getAnimeCached(id);
   if (!anime) notFound();
 
-  const totalEpisodes = Math.max(
-    anime.totalEpisodes ?? 0,
-    anime.availableEpisodeCount ?? 0,
-    anime.episodeList.length > 0 ? Math.max(...anime.episodeList.map((item) => item.number)) : 0,
-  );
+  // The player's episode count comes from AniList; only when AniList reported
+  // no count do we fall back to whatever the other providers listed.
+  const totalEpisodes = anime.anilistEpisodeCount && anime.anilistEpisodeCount > 0
+    ? anime.anilistEpisodeCount
+    : Math.max(
+        anime.totalEpisodes ?? 0,
+        anime.availableEpisodeCount ?? 0,
+        anime.episodeList.length > 0 ? Math.max(...anime.episodeList.map((item) => item.number)) : 0,
+      );
 
   // Some long-running shows have missing/sparse episode records; allow any
   // episode within the known total (or any positive id when total is unknown).
@@ -123,7 +127,7 @@ export default async function WatchAnimePage({ params, searchParams }: PageProps
             year={anime.year}
             duration={anime.duration}
             episodes={fullEpisodeList}
-            totalEpisodes={anime.totalEpisodes ?? anime.availableEpisodeCount ?? null}
+            totalEpisodes={totalEpisodes || null}
             episode={episode}
             type={type}
             baseHref={`/watch/anime/${id}`}

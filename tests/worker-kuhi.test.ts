@@ -36,7 +36,7 @@ describe('akari-kuhi worker: request validation', () => {
     const response = await call(new Request('https://akari-kuhi.example/proxy_m3u8', { method: 'OPTIONS' }));
     expect(response.status).toBe(204);
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
-    expect(response.headers.get('access-control-allow-methods')).toBe('GET,HEAD,OPTIONS');
+    expect(response.headers.get('access-control-allow-methods')).toBe('GET,HEAD,POST,OPTIONS');
     expect(response.headers.get('access-control-allow-headers')).toContain('Range');
     expect(response.headers.get('access-control-expose-headers')).toContain('Content-Range');
     expect(mock).not.toHaveBeenCalled();
@@ -50,6 +50,45 @@ describe('akari-kuhi worker: request validation', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(await response.json()).toEqual({ detail: 'Method not allowed.' });
     expect(mock).not.toHaveBeenCalled();
+  });
+
+  it('forwards POST bodies for the /anilist GraphQL relay only', async () => {
+    const bodies: Array<string | null> = [];
+    const methods: string[] = [];
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        urls.push(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+        methods.push(init?.method ?? 'GET');
+        bodies.push(init?.body ? await new Response(init.body as BodyInit).text() : null);
+        return new Response('{"data":{"Media":{"episodes":25}}}', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+
+    const payload = JSON.stringify({ query: 'query($id:Int){ Media(id:$id,type:ANIME){ episodes } }', variables: { id: 16498 } });
+    const relay = await call(
+      new Request('https://akari-kuhi.example/anilist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: payload,
+      }),
+    );
+    expect(relay.status).toBe(200);
+    expect(urls[0]).toBe(`${ORIGIN}/anilist`);
+    expect(methods[0]).toBe('POST');
+    expect(bodies[0]).toBe(payload);
+    expect(await relay.json()).toEqual({ data: { Media: { episodes: 25 } } });
+    expect(relay.headers.get('access-control-allow-origin')).toBe('*');
+
+    const blocked = await call(
+      new Request('https://akari-kuhi.example/proxy_m3u8', { method: 'POST', body: 'x' }),
+    );
+    expect(blocked.status).toBe(405);
+    expect(methods).toHaveLength(1);
   });
 
   it('returns 500 when KUHI_ORIGIN is missing or is not a bare HTTP(S) origin', async () => {

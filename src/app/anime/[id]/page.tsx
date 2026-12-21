@@ -281,12 +281,16 @@ export default async function AnimeDetailPage({ params }: PageProps) {
                     episodes={anime.episodeList.slice(0, 24)}
                     animeId={anime.id}
                     title={anime.title}
+                    // AniList's episode count drives the guide length; titles
+                    // and posters are enriched from Kitsu/Crunchyroll.
                     totalEpisodes={
-                      Math.max(
-                        anime.totalEpisodes ?? 0,
-                        anime.availableEpisodeCount ?? 0,
-                        anime.episodeList.length,
-                      ) || null
+                      anime.anilistEpisodeCount ?? (
+                        Math.max(
+                          anime.totalEpisodes ?? 0,
+                          anime.availableEpisodeCount ?? 0,
+                          anime.episodeList.length,
+                        ) || null
+                      )
                     }
                   />
                 </div>
@@ -343,7 +347,9 @@ export default async function AnimeDetailPage({ params }: PageProps) {
                   {anime.season || anime.seasonYear ? (
                     <Fact label="Season">{[anime.season, anime.seasonYear].filter(Boolean).join(' ')}</Fact>
                   ) : null}
-                  {anime.totalEpisodes ? <Fact label="Episodes">{anime.totalEpisodes}</Fact> : null}
+                  {(anime.anilistEpisodeCount ?? anime.totalEpisodes) ? (
+                    <Fact label="Episodes">{anime.anilistEpisodeCount ?? anime.totalEpisodes}</Fact>
+                  ) : null}
                   {anime.duration ? <Fact label={isFilm ? 'Runtime' : 'Episode length'}>{formatRuntime(anime.duration)}</Fact> : null}
                   {anime.studios && anime.studios.length > 0 ? <Fact label="Studio">{anime.studios.join(', ')}</Fact> : null}
                   {anime.sourceMaterial ? <Fact label="Source">{anime.sourceMaterial}</Fact> : null}

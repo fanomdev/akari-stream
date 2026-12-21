@@ -23,6 +23,7 @@
     // are separate Cloudflare Workers in the same account.
     "AKARI_API_URL": "https://akari-api.fanomdev.workers.dev",
     "KUHI_API_URL": "https://akari-kuhi.fanomdev.workers.dev",
+    "ANILIST_RELAY_URL": "https://akari-kuhi.ayanbasit269.workers.dev/anilist",
     "NEXT_PUBLIC_SITE_URL": "https://akari.devs.surf"
   }
 }
