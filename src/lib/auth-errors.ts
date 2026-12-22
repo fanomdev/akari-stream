@@ -10,6 +10,17 @@ export function authErrorMessage(message?: string | null): string {
   if (lower.includes('password should be at least') || lower.includes('password is too short')) {
     return 'Use a password with at least 8 characters.';
   }
+  if (
+    lower.includes('email rate limit') ||
+    lower.includes('over_email_send_rate_limit') ||
+    lower.includes('email_address_not_authorized') ||
+    lower.includes('email address not authorized')
+  ) {
+    return 'Email delivery is not available for that address right now. Try signing in with Google or GitHub, or wait a while before requesting another email.';
+  }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'That sign-in provider is not enabled yet. Use email or another provider.';
+  }
   if (lower.includes('rate limit') || lower.includes('too many') || lower.includes('security purposes')) {
     return 'Too many attempts in a short time. Wait a minute before trying again.';
   }

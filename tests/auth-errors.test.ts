@@ -13,6 +13,9 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage('Auth session missing!')).toMatch(/session has expired/);
     expect(authErrorMessage('Unable to validate email address: invalid format')).toMatch(/valid email/);
     expect(authErrorMessage('Signups not allowed for this instance')).toMatch(/registrations are currently disabled/);
+    expect(authErrorMessage('Email rate limit exceeded')).toMatch(/Email delivery is not available/);
+    expect(authErrorMessage('Email address not authorized')).toMatch(/Email delivery is not available/);
+    expect(authErrorMessage('Unsupported provider: provider is not enabled')).toMatch(/not enabled yet/);
   });
 
   it('falls back to a generic message for blank input and passes through unknown errors', () => {
