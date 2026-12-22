@@ -44,7 +44,7 @@ function canonicalUrl(
 ): string {
   const key = new URL(pathname, requestUrl.origin);
   // Bump when catalog payload shape/limits change to avoid stale edge cache.
-  key.searchParams.set('_v', '5');
+  key.searchParams.set('_v', '6');
   for (const name of Object.keys(values).sort()) {
     const value = values[name];
     if (value === undefined || value === null || value === '') continue;

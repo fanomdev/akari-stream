@@ -16,6 +16,12 @@ export interface Env {
    * are blocked by AniList directly). Defaults to the direct AniList endpoint.
    */
   ANILIST_RELAY_URL?: string;
+  /**
+   * Service binding to the `akari-kuhi` Worker. When present, AniList GraphQL
+   * requests go through the binding instead of a public workers.dev fetch
+   * (Cloudflare blocks Worker-to-Worker fetches on the same workers.dev zone).
+   */
+  KUHI_RELAY?: { fetch(input: string, init?: RequestInit): Promise<Response> };
 
   /** Optional Cloudflare Rate Limiting binding. When absent an in-isolate limiter is used. */
   RATE_LIMITER?: RateLimit;

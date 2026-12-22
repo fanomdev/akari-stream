@@ -120,7 +120,7 @@ describe('edge caching of catalog routes', () => {
     expect(first.headers.get('x-akari-cache')).toBe('MISS');
     expect(first.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=60');
     // q is lowercased, defaults (kind=all, page=1, perPage=24) and unknown params are dropped from the key.
-    expect(Array.from(cacheStore.keys())).toEqual(['https://api.akari.test/v1/search?q=action']);
+    expect(Array.from(cacheStore.keys())).toEqual(['https://api.akari.test/v1/search?_v=6&q=action']);
 
     const second = await call('/v1/search?perPage=24&page=1&kind=all&q=action');
     expect(second.headers.get('x-akari-cache')).toBe('HIT');

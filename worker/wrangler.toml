@@ -25,8 +25,15 @@ EDGE_CACHE = "true"
 RATE_LIMIT_PER_MINUTE = "120"
 # AniList blocks Cloudflare Workers egress IPs (HTTP 403), so the Worker sends
 # its AniList GraphQL requests through the Kuhi Worker relay, which forwards to
-# https://graphql.anilist.co from its own IP.
-ANILIST_RELAY_URL = "https://akari-kuhi.ayanbasit269.workers.dev/anilist"
+# https://graphql.anilist.co from its own IP. Requests go through the KUHI_RELAY
+# service binding below (a Worker cannot fetch another Worker on its own
+# workers.dev zone); ANILIST_RELAY_URL only supplies the relay path.
+ANILIST_RELAY_URL = "https://akari-kuhi.fanomdev.workers.dev/anilist"
+
+# Service binding to the Kuhi/embed/AniList relay Worker (same account).
+[[services]]
+binding = "KUHI_RELAY"
+service = "akari-kuhi"
 
 # Distributed per-IP rate limiting binding. The free plan supports this.
 [[unsafe.bindings]]

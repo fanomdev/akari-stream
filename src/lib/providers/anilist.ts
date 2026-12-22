@@ -18,11 +18,17 @@ const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
  * IP). Next.js and local runs call AniList directly unless a relay is set via
  * `configureAnilistRelay(...)` or the ANILIST_RELAY_URL env var.
  */
-let anilistRelayOverride: string | null = null;
+type AnilistFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function configureAnilistRelay(relayUrl?: string | null): void {
+let anilistRelayOverride: string | null = null;
+let anilistRelayFetch: AnilistFetch | null = null;
+
+export function configureAnilistRelay(relayUrl?: string | null, relayFetch?: AnilistFetch | null): void {
   const trimmed = relayUrl?.trim();
   anilistRelayOverride = trimmed && /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  // A Cloudflare service binding routes through the relay Worker without
+  // leaving the account (workers.dev blocks same-zone Worker-to-Worker fetches).
+  anilistRelayFetch = relayFetch ?? null;
 }
 
 function anilistEndpoint(): string {
@@ -285,8 +291,8 @@ async function anilistRequest<T>(query: string, variables: Record<string, unknow
   const body = JSON.stringify({ query, variables });
   const cache = edgeCache();
   const cacheKey = cache ? new Request(await anilistCacheKey(body)) : null;
-  // Long edge-cache window: every miss relays through the Vercel function,
-  // which is billed as Fast Origin Transfer. AniList metadata is slow-moving.
+  // Long edge-cache window: every miss relays through the Kuhi Worker to
+  // AniList. AniList metadata is slow-moving.
   const cacheTtl = 1800;
 
   if (cache && cacheKey) {
@@ -299,7 +305,7 @@ async function anilistRequest<T>(query: string, variables: Record<string, unknow
 
   let response: Response;
   try {
-    response = await fetch(anilistEndpoint(), {
+    response = await (anilistRelayFetch ?? fetch)(anilistEndpoint(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

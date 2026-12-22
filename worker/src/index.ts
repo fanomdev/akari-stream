@@ -119,7 +119,10 @@ function statusForError(error: unknown): number {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    configureAnilistRelay(env.ANILIST_RELAY_URL);
+    configureAnilistRelay(
+      env.ANILIST_RELAY_URL,
+      env.KUHI_RELAY ? (input, init) => env.KUHI_RELAY!.fetch(input, init) : null,
+    );
     const requestId = crypto.randomUUID();
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
