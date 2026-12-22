@@ -302,6 +302,19 @@ async function enrichWithKitsuTotal(detail: ContentDetail, kitsuId: string): Pro
   }
 }
 
+/**
+ * The detail payload only needs the enriched episode window; pages derive the
+ * full guide length from `anilistEpisodeCount`/`totalEpisodes`. Serialising
+ * 1,000+ synthetic episode records (200 KB+) into every Worker response and RSC
+ * payload pushed the Pages Worker over its resource limits.
+ */
+const DETAIL_EPISODE_PAYLOAD_LIMIT = 60;
+
+function trimDetailEpisodes(detail: ContentDetail): ContentDetail {
+  if (detail.episodeList.length <= DETAIL_EPISODE_PAYLOAD_LIMIT) return detail;
+  return { ...detail, episodeList: detail.episodeList.slice(0, DETAIL_EPISODE_PAYLOAD_LIMIT) };
+}
+
 export async function getAnime(id: string): Promise<ContentDetail | null> {
   const kitsuId = kitsuIdFromSlug(id);
   if (kitsuId) {
@@ -314,14 +327,15 @@ export async function getAnime(id: string): Promise<ContentDetail | null> {
         const anilistDetail = await getAnimeDetail(anilistId);
         if (anilistDetail) {
           const enriched = await enrichWithKitsuTotal(anilistDetail, kitsuId);
-          return enrichWithKitsuStreamingLinks(enriched);
+          return trimDetailEpisodes(await enrichWithKitsuStreamingLinks(enriched, kitsuId));
         }
       }
     } catch {
       // fall through to Kitsu
     }
     const fallback = await getKitsuAnimeDetail(kitsuId);
-    return enrichWithAniListEpisodes(fallback, kitsuId);
+    const enrichedFallback = await enrichWithAniListEpisodes(fallback, kitsuId);
+    return enrichedFallback ? trimDetailEpisodes(enrichedFallback) : null;
   }
 
   const numericId = Number(id);
@@ -336,14 +350,18 @@ export async function getAnime(id: string): Promise<ContentDetail | null> {
   // Kitsu episode titles/thumbnails keep the guide illustrated even for legacy
   // numeric (AniList id) URLs; AniList still decides the episode count.
   let merged = withCount;
+  let resolvedKitsuId: string | null = null;
   try {
-    const kitsuId = await findKitsuIdByAnilistId(numericId);
-    if (kitsuId) merged = await enrichWithKitsuTotal(withCount, kitsuId);
+    resolvedKitsuId = await findKitsuIdByAnilistId(numericId);
+    if (resolvedKitsuId) merged = await enrichWithKitsuTotal(withCount, resolvedKitsuId);
   } catch {
     // Kitsu enrichment is best-effort.
   }
   // Add Kitsu's official streaming links alongside AniList's (best-effort).
-  return enrichWithKitsuStreamingLinks(merged);
+  const linked = resolvedKitsuId
+    ? await enrichWithKitsuStreamingLinks(merged, resolvedKitsuId)
+    : await enrichWithKitsuStreamingLinks(merged);
+  return trimDetailEpisodes(linked);
 }
 
 export const CATALOG_SORTS = ['TRENDING_DESC', 'POPULARITY_DESC', 'SCORE_DESC', 'START_DATE_DESC', 'UPDATED_AT_DESC'] as const;

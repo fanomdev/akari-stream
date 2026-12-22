@@ -2,11 +2,14 @@
 
 import { ArrowUpRight, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
 import Link from '@/components/navigation/AppLink';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SafeImage } from '@/components/content/SafeImage';
 import type { Episode } from '@/lib/types';
 
 const CHUNK_SIZE = 24;
+const KITSU_PAGE_SIZE = 20;
+const KITSU_MAX_PAGES_IN_FLIGHT = 4;
+const RANGE_SIZE = 100;
 
 interface EpisodeGuideProps {
   episodes: Episode[];
@@ -15,11 +18,10 @@ interface EpisodeGuideProps {
   totalEpisodes?: number | null;
 }
 
-function kitsuIdFromAnimeId(id: string): string | null {
-  const m = id.match(/^kitsu-(\d+)$/i);
-  if (m) return m[1];
-  if (/^\d+$/.test(id)) return id;
-  return null;
+/** Only a `kitsu-<id>` slug names a Kitsu anime. A bare numeric id is an AniList id. */
+function kitsuSlugId(id: string): string | null {
+  const match = /^kitsu-(\d+)$/i.exec(id.trim());
+  return match ? match[1] : null;
 }
 
 type KitsuEpisode = {
@@ -46,7 +48,7 @@ function mapKitsuEpisode(resource: KitsuEpisode): Episode | null {
 async function fetchAniListEpisodeCount(animeId: string): Promise<number | null> {
   // If numeric/anilist id, use directly; if kitsu id, resolve via Kitsu mapping.
   let anilistId: number | null = null;
-  const kitsuId = kitsuIdFromAnimeId(animeId);
+  const kitsuId = kitsuSlugId(animeId);
   if (kitsuId) {
     try {
       const mapRes = await fetch(`https://kitsu.io/api/edge/anime/${kitsuId}/mappings`, { headers: { Accept: 'application/vnd.api+json' } });
@@ -90,7 +92,7 @@ async function fetchAniListEpisodeCount(animeId: string): Promise<number | null>
 }
 
 async function fetchKitsuPage(kitsuId: string, offset: number): Promise<{ items: Episode[]; count?: number }> {
-  const params = new URLSearchParams({ 'page[limit]': '20', 'page[offset]': String(offset), sort: 'number' });
+  const params = new URLSearchParams({ 'page[limit]': String(KITSU_PAGE_SIZE), 'page[offset]': String(offset), sort: 'number' });
   const res = await fetch(`https://kitsu.io/api/edge/anime/${kitsuId}/episodes?${params.toString()}`, {
     headers: { Accept: 'application/vnd.api+json' },
   });
@@ -106,25 +108,39 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
   const [loadingMore, setLoadingMore] = useState(false);
   const [kitsuCount, setKitsuCount] = useState<number | null>(null);
   const [anilistTotal, setAnilistTotal] = useState<number | null>(null);
+  // A numeric AniList id is not a Kitsu id; only the server-resolved mapping
+  // (or a kitsu-<id> slug) may be used for Kitsu episode lookups.
+  const [kitsuId, setKitsuId] = useState<string | null>(() => kitsuSlugId(animeId));
 
-  const kitsuId = kitsuIdFromAnimeId(animeId);
+  const epochRef = useRef(0);
+  const fetchedOffsetsRef = useRef<Set<number>>(new Set());
+  const pendingRunsRef = useRef(0);
 
   useEffect(() => {
+    epochRef.current += 1;
+    fetchedOffsetsRef.current = new Set();
+    pendingRunsRef.current = 0;
     setExtra([]);
     setShownCount(CHUNK_SIZE);
     setKitsuCount(null);
     setAnilistTotal(null);
+    setLoadingMore(false);
+    setKitsuId(kitsuSlugId(animeId));
   }, [animeId]);
 
-  // AniList metadata count (source of truth for episode quantity). Use local API to avoid CORS.
+  // AniList metadata count (source of truth for episode quantity) plus the
+  // resolved Kitsu mapping. Use the local API to avoid CORS and duplicate work.
   useEffect(() => {
+    const epoch = epochRef.current;
     let cancelled = false;
     (async () => {
       try {
         const res = await fetch(`/api/anime/episodes-meta?id=${encodeURIComponent(animeId)}`);
         if (res.ok) {
-          const json = await res.json() as { totalEpisodes?: number | null };
-          if (!cancelled && typeof json.totalEpisodes === 'number' && json.totalEpisodes > 0) {
+          const json = await res.json() as { totalEpisodes?: number | null; kitsuId?: string | null };
+          if (cancelled || epochRef.current !== epoch) return;
+          if (typeof json.kitsuId === 'string' && /^\d+$/.test(json.kitsuId)) setKitsuId(json.kitsuId);
+          if (typeof json.totalEpisodes === 'number' && json.totalEpisodes > 0) {
             setAnilistTotal(json.totalEpisodes);
             return;
           }
@@ -132,44 +148,64 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
       } catch {}
       // fallback: direct AniList fetch (may be blocked by CORS in some browsers)
       const n = await fetchAniListEpisodeCount(animeId);
-      if (!cancelled && n && n > 0) setAnilistTotal(n);
+      if (!cancelled && epochRef.current === epoch && n && n > 0) setAnilistTotal(n);
     })();
     return () => { cancelled = true; };
   }, [animeId]);
 
   // Kitsu provides titles/thumbnails (metadata enrichment only; not the cap).
+  // Only the pages covering the currently visible range are fetched, so a
+  // 1,000+ episode show loads 2 pages up front instead of 70+.
   useEffect(() => {
     if (!kitsuId) return;
-    let cancelled = false;
+    const epoch = epochRef.current;
+    const neededPages = Math.ceil(shownCount / KITSU_PAGE_SIZE);
+    const missing: number[] = [];
+    for (let page = 0; page < neededPages; page += 1) {
+      const offset = page * KITSU_PAGE_SIZE;
+      if (!fetchedOffsetsRef.current.has(offset)) {
+        fetchedOffsetsRef.current.add(offset);
+        missing.push(offset);
+      }
+    }
+    if (missing.length === 0) return;
+
+    pendingRunsRef.current += 1;
+    setLoadingMore(true);
+
     (async () => {
       try {
-        setLoadingMore(true);
-        const first = await fetchKitsuPage(kitsuId, 0);
-        if (cancelled) return;
-        let merged = [...first.items];
-        setKitsuCount(first.count ?? null);
-        const target = Math.min(first.count ?? merged.length, 1500);
-        const offsets: number[] = [];
-        for (let off = 20; off < target; off += 20) offsets.push(off);
-        for (let i = 0; i < offsets.length; i += 10) {
-          const batch = offsets.slice(i, i + 10);
-          const results = await Promise.allSettled(batch.map((off) => fetchKitsuPage(kitsuId, off)));
-          if (cancelled) return;
-          for (const r of results) if (r.status === 'fulfilled') merged = merged.concat(r.value.items);
-          if (!first.count && results.some((r) => r.status === 'fulfilled' && r.value.items.length < 20)) break;
+        for (let i = 0; i < missing.length; i += KITSU_MAX_PAGES_IN_FLIGHT) {
+          const batch = missing.slice(i, i + KITSU_MAX_PAGES_IN_FLIGHT);
+          const results = await Promise.allSettled(batch.map((offset) => fetchKitsuPage(kitsuId, offset)));
+          if (epochRef.current !== epoch) return;
+          const incoming: Episode[] = [];
+          results.forEach((result, index) => {
+            if (result.status === 'fulfilled') {
+              incoming.push(...result.value.items);
+              if (typeof result.value.count === 'number') setKitsuCount(result.value.count);
+            } else {
+              // Allow a retry on the next range change.
+              fetchedOffsetsRef.current.delete(batch[index]);
+            }
+          });
+          if (incoming.length > 0) {
+            setExtra((prev) => {
+              const byNumber = new Map<number, Episode>();
+              for (const ep of prev) byNumber.set(ep.number, ep);
+              for (const ep of incoming) byNumber.set(ep.number, ep);
+              return Array.from(byNumber.values()).sort((a, b) => a.number - b.number);
+            });
+          }
         }
-        const byNum = new Map<number, Episode>();
-        for (const ep of merged) byNum.set(ep.number, ep);
-        const final = Array.from(byNum.values()).sort((a, b) => a.number - b.number);
-        if (!cancelled) setExtra(final);
-      } catch {
-        // ignore
       } finally {
-        if (!cancelled) setLoadingMore(false);
+        if (epochRef.current === epoch) {
+          pendingRunsRef.current = Math.max(0, pendingRunsRef.current - 1);
+          if (pendingRunsRef.current === 0) setLoadingMore(false);
+        }
       }
     })();
-    return () => { cancelled = true; };
-  }, [animeId, kitsuId]);
+  }, [animeId, kitsuId, shownCount]);
 
   const fullItems = useMemo(() => {
     // Server episodes come from AniList; Kitsu supplies the guide's episode
@@ -230,6 +266,8 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
   const next = fullItems[shownCount];
   const recorded = fullItems.filter((episode) => episode.officialUrl).length;
   const totalCount = Math.max(anilistTotal ?? 0, totalEpisodes ?? 0, fullItems.length);
+  const rangeCount = Math.max(1, Math.ceil(fullItems.length / RANGE_SIZE));
+  const currentRange = Math.min(rangeCount - 1, Math.floor((Math.max(1, shownCount) - 1) / RANGE_SIZE));
 
   return (
     <div>
@@ -300,13 +338,30 @@ export function EpisodeGuide({ episodes, animeId, totalEpisodes }: EpisodeGuideP
             {loadingMore ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <ChevronDown size={16} strokeWidth={1.6} aria-hidden />}
             More episodes {next ? `(next: ${next.number}–${Math.min(next.number + CHUNK_SIZE - 1, fullItems.length)})` : ''}
           </button>
-          <button
-            type="button"
-            onClick={() => setShownCount(fullItems.length)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-bone-50/10 bg-transparent px-5 py-2 text-sm font-medium text-bone-300 transition hover:border-bone-50/25 hover:text-bone-50"
-          >
-            Show all episodes ({fullItems.length})
-          </button>
+          {rangeCount > 1 ? (
+            <label className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-bone-50/10 px-4 text-sm text-bone-300">
+              <span className="text-xs text-bone-500">Jump to</span>
+              <select
+                value={currentRange}
+                onChange={(event) => {
+                  const range = Number(event.target.value);
+                  if (Number.isFinite(range)) setShownCount(Math.min((range + 1) * RANGE_SIZE, fullItems.length));
+                }}
+                className="bg-transparent py-2 text-sm font-medium text-bone-100 outline-none"
+                aria-label="Jump to episode range"
+              >
+                {Array.from({ length: rangeCount }, (_, index) => {
+                  const from = index * RANGE_SIZE + 1;
+                  const to = Math.min((index + 1) * RANGE_SIZE, fullItems.length);
+                  return (
+                    <option key={index} value={index} className="bg-ink-900 text-bone-100">
+                      {from}–{to}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          ) : null}
         </div>
       ) : null}
     </div>

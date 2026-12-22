@@ -26,6 +26,31 @@ const KITSU_HEADERS = {
   Accept: 'application/vnd.api+json',
   'User-Agent': 'AKARI/1.0 (anime discovery client)',
 };
+/**
+ * Server-side episode enrichment only needs the first page of the guide; the
+ * client loads later ranges on demand. Paging through every episode of a
+ * 1,000+ episode show took ~60 requests and blew the Worker limits.
+ */
+const KITSU_EPISODE_ENRICH_CAP = 60;
+
+/** Short-lived per-isolate memo so repeated detail requests skip Kitsu round-trips. */
+const KITSU_MEMO_TTL_MS = 5 * 60 * 1000;
+const kitsuMemo = new Map<string, { expires: number; value: unknown }>();
+
+async function memoizeKitsu<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = kitsuMemo.get(key);
+  if (hit && hit.expires > now) return hit.value as T;
+  const value = await load();
+  if (kitsuMemo.size >= 500) kitsuMemo.clear();
+  kitsuMemo.set(key, { expires: now + KITSU_MEMO_TTL_MS, value });
+  return value;
+}
+
+/** Test helper: drop all in-isolate memo entries. */
+export function clearKitsuMemo(): void {
+  kitsuMemo.clear();
+}
 
 interface JsonApiRef {
   type: string;
@@ -204,24 +229,29 @@ export async function findKitsuIdByAnilistId(anilistId: number | string): Promis
   const id = String(anilistId).trim();
   if (!/^\d+$/.test(id)) return null;
 
-  const query = new URLSearchParams({
-    'filter[externalSite]': 'anilist/anime',
-    'filter[externalId]': id,
-    include: 'item',
-    'page[limit]': '5',
+  return memoizeKitsu(`anilist->kitsu:${id}`, async () => {
+    const query = new URLSearchParams({
+      'filter[externalSite]': 'anilist/anime',
+      'filter[externalId]': id,
+      include: 'item',
+      'page[limit]': '5',
+    });
+    const document = await kitsuGet(`/mappings?${query.toString()}`);
+    for (const mapping of asResources(document?.data)) {
+      const item = firstRef(mapping.relationships?.item?.data);
+      if (item?.type === 'anime' && /^\d+$/.test(item.id)) return item.id;
+    }
+    return null;
   });
-  const document = await kitsuGet(`/mappings?${query.toString()}`);
-  for (const mapping of asResources(document?.data)) {
-    const item = firstRef(mapping.relationships?.item?.data);
-    if (item?.type === 'anime' && /^\d+$/.test(item.id)) return item.id;
-  }
-  return null;
 }
 
 /** Official streaming links for a Kitsu anime id, with streamer names resolved. */
 export async function getKitsuStreamingLinks(kitsuId: string): Promise<OfficialLink[]> {
   if (!/^\d+$/.test(kitsuId)) return [];
+  return memoizeKitsu(`streaming:${kitsuId}`, () => fetchKitsuStreamingLinks(kitsuId));
+}
 
+async function fetchKitsuStreamingLinks(kitsuId: string): Promise<OfficialLink[]> {
   const query = new URLSearchParams({ include: 'streamer', 'page[limit]': '20' });
   const document = await kitsuGet(`/anime/${kitsuId}/streaming-links?${query.toString()}`);
   const rows = asResources(document?.data);
@@ -255,8 +285,13 @@ export async function getKitsuStreamingLinks(kitsuId: string): Promise<OfficialL
 }
 
 /** AniList anime id → Kitsu streaming links. Returns [] when anything is missing. */
-export async function getKitsuStreamingLinksForAnilist(anilistId: number | string): Promise<OfficialLink[]> {
-  const kitsuId = await findKitsuIdByAnilistId(anilistId);
+export async function getKitsuStreamingLinksForAnilist(
+  anilistId: number | string,
+  knownKitsuId?: string | null,
+): Promise<OfficialLink[]> {
+  const kitsuId = knownKitsuId && /^\d+$/.test(knownKitsuId)
+    ? knownKitsuId
+    : await findKitsuIdByAnilistId(anilistId);
   if (!kitsuId) return [];
   return getKitsuStreamingLinks(kitsuId);
 }
@@ -265,23 +300,25 @@ export async function getKitsuStreamingLinksForAnilist(anilistId: number | strin
 export async function findAnilistIdByKitsuId(kitsuId: string | number): Promise<number | null> {
   const id = String(kitsuId).trim().replace(/^kitsu-/i, '');
   if (!/^\d+$/.test(id)) return null;
-  const query = new URLSearchParams({
-    'filter[externalSite]': 'anilist/anime',
-    include: 'item',
-    'page[limit]': '20',
+  return memoizeKitsu(`kitsu->anilist:${id}`, async () => {
+    const query = new URLSearchParams({
+      'filter[externalSite]': 'anilist/anime',
+      include: 'item',
+      'page[limit]': '20',
+    });
+    const document = await kitsuGet(`/anime/${id}/mappings?${query.toString()}`);
+    for (const mapping of asResources(document?.data)) {
+      const externalId = text(mapping.attributes?.externalId);
+      if (externalId && /^\d+$/.test(externalId)) return Number(externalId);
+    }
+    // Fallback: some mappings shapes differ; scan included/data defensively.
+    for (const mapping of asResources(document?.data)) {
+      const site = String(mapping.attributes?.externalSite ?? '').toLowerCase();
+      const externalId = text(mapping.attributes?.externalId);
+      if (site.includes('anilist') && externalId && /^\d+$/.test(externalId)) return Number(externalId);
+    }
+    return null;
   });
-  const document = await kitsuGet(`/anime/${id}/mappings?${query.toString()}`);
-  for (const mapping of asResources(document?.data)) {
-    const externalId = text(mapping.attributes?.externalId);
-    if (externalId && /^\d+$/.test(externalId)) return Number(externalId);
-  }
-  // Fallback: some mappings shapes differ; scan included/data defensively.
-  for (const mapping of asResources(document?.data)) {
-    const site = String(mapping.attributes?.externalSite ?? '').toLowerCase();
-    const externalId = text(mapping.attributes?.externalId);
-    if (site.includes('anilist') && externalId && /^\d+$/.test(externalId)) return Number(externalId);
-  }
-  return null;
 }
 
 function providerKey(value: string): string {
@@ -319,11 +356,14 @@ export function mergeOfficialLinks(existing: OfficialLink[], extra: OfficialLink
  * any Kitsu failure returns the detail untouched, and nothing is ever added
  * when the title has no exact AniList → Kitsu mapping.
  */
-export async function enrichWithKitsuStreamingLinks(detail: ContentDetail): Promise<ContentDetail> {
+export async function enrichWithKitsuStreamingLinks(
+  detail: ContentDetail,
+  knownKitsuId?: string | null,
+): Promise<ContentDetail> {
   if (detail.source !== 'anilist' || !/^\d+$/.test(detail.id)) return detail;
   let extra: OfficialLink[];
   try {
-    extra = await getKitsuStreamingLinksForAnilist(detail.id);
+    extra = await getKitsuStreamingLinksForAnilist(detail.id, knownKitsuId);
   } catch {
     return detail;
   }
@@ -650,71 +690,38 @@ function mapKitsuEpisodes(resources: JsonApiResource[]): Episode[] {
   return episodes.sort((a, b) => a.number - b.number).slice(0, 5000);
 }
 
-/** Kitsu caps episode pages at 20, so walk the pages up to a sane bound. */
-async function fetchKitsuEpisodes(id: string, cap = 5000): Promise<JsonApiResource[]> {
+/**
+ * Kitsu caps episode pages at 20. Only the first `cap` episodes (default 60 =
+ * 3 pages) are fetched for server-side enrichment: guide titles/thumbnails for
+ * the first page come from here, and the client lazily loads later ranges.
+ */
+async function fetchKitsuEpisodes(id: string, cap = KITSU_EPISODE_ENRICH_CAP): Promise<JsonApiResource[]> {
   const pageUrl = (offset: number) =>
     `/anime/${id}/episodes?${new URLSearchParams({ 'page[limit]': '20', 'page[offset]': String(offset), sort: 'number' }).toString()}`;
+  const fetchPage = (offset: number) =>
+    memoizeKitsu(`episodes:${id}:${offset}`, () => kitsuRequest(pageUrl(offset)));
 
-  const first = await kitsuRequest(pageUrl(0));
+  const first = await fetchPage(0);
   const resources = asResources(first.data);
-  if (resources.length === 0) return resources;
-  if (resources.length < 20) return resources;
+  if (resources.length === 0 || resources.length < 20) return resources;
 
   const reportedTotal = typeof first.meta?.count === 'number' ? first.meta.count : null;
   const hardCap = Math.max(20, Math.min(cap, 5000));
-  const maxPages = Math.ceil(hardCap / 20);
+  const pageCount = typeof reportedTotal === 'number'
+    ? Math.min(Math.ceil(hardCap / 20), Math.ceil(Math.min(reportedTotal, hardCap) / 20))
+    : Math.ceil(hardCap / 20);
 
-  // Reported counts can be stale/capped (often at 100). Use them only as a hint;
-  // keep fetching while pages come back full so long-running shows are complete.
-  let targetPages = Math.ceil(hardCap / 20);
-  if (typeof reportedTotal === 'number' && reportedTotal > resources.length) {
-    targetPages = Math.min(maxPages, Math.ceil(Math.min(reportedTotal, hardCap) / 20));
-  }
+  const offsets: number[] = [];
+  for (let offset = 20; offsets.length < pageCount - 1; offset += 20) offsets.push(offset);
 
-  const batchSize = 10;
-  let nextOffset = 20;
-  let hitEnd = false;
-
-  const fetchBatch = async (offsets: number[]) => {
-    const results = await Promise.allSettled(offsets.map((offset) => kitsuRequest(pageUrl(offset))));
-    const pages: JsonApiResource[][] = [];
+  // Episodes pages are independent: fetch them in parallel, in small batches.
+  for (let i = 0; i < offsets.length; i += 6) {
+    const batch = offsets.slice(i, i + 6);
+    const results = await Promise.allSettled(batch.map((offset) => fetchPage(offset)));
     for (const result of results) {
       if (result.status !== 'fulfilled') continue;
-      const pageResources = asResources(result.value.data);
-      pages.push(pageResources);
-      if (pageResources.length < 20) hitEnd = true;
+      resources.push(...asResources(result.value.data));
     }
-    // preserve order by offset
-    return pages;
-  };
-
-  // Fetch the known/estimated range first.
-  while (!hitEnd && nextOffset < targetPages * 20) {
-    const offsets: number[] = [];
-    for (let i = 0; i < batchSize && nextOffset < targetPages * 20; i += 1) {
-      offsets.push(nextOffset);
-      nextOffset += 20;
-    }
-    const pages = await fetchBatch(offsets);
-    for (const pageResources of pages) resources.push(...pageResources);
-  }
-
-  // Probe beyond reported count when the API keeps returning full pages.
-  while (!hitEnd && nextOffset < hardCap) {
-    const offsets: number[] = [];
-    for (let i = 0; i < batchSize && nextOffset < hardCap; i += 1) {
-      offsets.push(nextOffset);
-      nextOffset += 20;
-    }
-    if (offsets.length === 0) break;
-    const pages = await fetchBatch(offsets);
-    if (pages.length === 0) break;
-    let gotAnyFull = false;
-    for (const pageResources of pages) {
-      resources.push(...pageResources);
-      if (pageResources.length === 20) gotAnyFull = true;
-    }
-    if (!gotAnyFull) break;
   }
 
   // Deduplicate by episode resource id / number just in case of overlaps.

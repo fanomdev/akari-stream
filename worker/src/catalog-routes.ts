@@ -44,7 +44,7 @@ function canonicalUrl(
 ): string {
   const key = new URL(pathname, requestUrl.origin);
   // Bump when catalog payload shape/limits change to avoid stale edge cache.
-  key.searchParams.set('_v', '6');
+  key.searchParams.set('_v', '7');
   for (const name of Object.keys(values).sort()) {
     const value = values[name];
     if (value === undefined || value === null || value === '') continue;
@@ -130,7 +130,7 @@ export async function resolveCatalogRoute(requestUrl: URL, pathname: string): Pr
     return {
       plan: {
         cacheKey: canonicalUrl(requestUrl, pathname, { kind, id }),
-        cacheTtlSeconds: 300,
+        cacheTtlSeconds: 1800,
         load: async () => {
           const detail = await loadDetail();
           // A missing title returns 404, which the edge cache never stores.

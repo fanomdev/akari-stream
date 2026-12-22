@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ContentDetail, OfficialLink } from '../src/lib/types';
 import {
+  clearKitsuMemo,
   enrichWithKitsuStreamingLinks,
   findKitsuIdByAnilistId,
   getKitsuStreamingLinks,
@@ -75,6 +76,7 @@ function anilistDetail(overrides: Partial<ContentDetail> = {}): ContentDetail {
 }
 
 afterEach(() => {
+  clearKitsuMemo();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
