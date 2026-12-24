@@ -82,7 +82,7 @@ Mainstream film results come from Cinemeta and open-film matches from the Intern
 Browser (Next.js App Router, RSC + client components)
    │  Supabase JS (auth + RLS-protected library), guest localStorage
    ▼
-Next.js server (Cloudflare Pages · akari-stream.pages.dev)
+Next.js server (Cloudflare Pages)
    ├─ src/lib/catalog-server.ts ──► Cloudflare Worker  /v1/home /v1/search /v1/suggest /v1/detail
    ├─ src/app/api/*  (proxy)   ──► Cloudflare Worker  (+ /v1/subtitles, /v1/movie/streams)
    └─ without AKARI_API_URL: runs the same shared code in-process
